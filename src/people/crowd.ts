@@ -50,6 +50,18 @@ function emotePose(p: Pose, e: Emote, t: number, b: number) {
     case 'bhangra': { const s = sin(beat), up = sin(beat * 2); p.y = bounce * 0.17; p.aL = [0.1, 2.35 + up * 0.28]; p.aR = [0.1, 2.35 - up * 0.28]; p.eL = 0.9 - up * 0.5; p.eR = 0.9 + up * 0.5; p.lL = s > 0 ? -1.05 * s : 0; p.kL = s > 0 ? 1.35 * s : 0; p.lR = s < 0 ? 1.05 * s : 0; p.kR = s < 0 ? -1.35 * s : 0; p.roll = s * 0.09; p.headZ = -s * 0.14; p.splay = 0.14; break; }
     case 'disco': { const s = sin(beat), hi = s > 0 ? s : 0; p.aR = [0.5 + hi * 0.35, 0.3 + hi * 2.15]; p.eR = 0.5 - hi * 0.45; p.aL = [-0.2, 0.75]; p.eL = 1.75; p.twist = -0.35 + hi * 0.7; p.roll = 0.09 - hi * 0.2; p.sway = 0.08 - hi * 0.14; p.kR = 0.35 * bounce; p.lR = -0.2 * bounce; p.splay = 0.17; p.headY = -0.3 + hi * 0.7; p.headX = -hi * 0.22; p.y = -0.04 + bounce * 0.05; break; }
     case 'spin': { const u = Math.min(t / 1.7, 1), q = u * u * (3 - 2 * u); p.spin = q * PI * 4; const o = sin(u * PI); p.aL = p.aR = [0.1, 0.2 + o * 1.35]; p.eL = p.eR = 0.2; p.y = o * 0.1; p.kL = o * 0.9; p.lL = -o * 0.5; p.headX = -0.1 * o; break; }
+    // Hips lead and one hand flicks high, changing sides every four beats.
+    case 'thumka': { const s = sin(beat), left = Math.floor(b / 4) % 2 ? -1 : 1, hi: [number, number] = [0.35, 2.0 + sin(beat * 2) * 0.22], hip: [number, number] = [-0.25, 0.8]; p.sway = s * 0.17; p.roll = -s * 0.2; p.twist = left * 0.3 + s * 0.16; p.aR = left > 0 ? hi : hip; p.aL = left > 0 ? hip : hi; p.eR = left > 0 ? 0.55 + s * 0.3 : 1.8; p.eL = left > 0 ? 1.8 : 0.55 - s * 0.3; p.kL = Math.max(0, s) * 0.75; p.lL = -p.kL * 0.5; p.kR = Math.max(0, -s) * 0.75; p.lR = -p.kR * 0.5; p.headZ = s * 0.2; p.y = -0.04; break; }
+    // Hands joined over the head like a snake's hood, the whole body weaving under them.
+    case 'naagin': { const s = sin(beat / 2), low = 0.5 - 0.5 * cos(beat / 4), n = sin(beat * 2) * 0.1; p.aL = p.aR = [2.8 + n, 0.42]; p.eL = p.eR = 0.2 - n; p.sway = s * 0.16; p.roll = -s * 0.24; p.twist = sin(beat / 2 + 0.9) * 0.45; p.lean = 0.16 + low * 0.14; p.headZ = s * 0.25; p.headY = -s * 0.3; p.kL = p.kR = 0.35 + low * 0.95; p.lL = p.lR = -p.kL * 0.52; p.y = -0.03 - low * 0.17; p.splay = 0.1; break; }
+    // Street style: low, fast stamps with both fists rolling.
+    case 'kuthu': { const f = sin(beat * 2), g = cos(beat * 2), s = sin(beat); p.y = -0.1 + abs(f) * 0.13; p.lean = 0.24; p.lL = -0.35 - Math.max(0, f) * 0.95; p.kL = 0.6 + Math.max(0, f) * 1.0; p.lR = -0.35 - Math.max(0, -f) * 0.95; p.kR = 0.6 + Math.max(0, -f) * 1.0; p.splay = 0.24; p.aL = [1.25 + f * 0.55, 0.5 + g * 0.2]; p.aR = [1.25 - f * 0.55, 0.5 - g * 0.2]; p.eL = 1.5 + g * 0.45; p.eR = 1.5 - g * 0.45; p.roll = s * 0.12; p.twist = s * 0.35; p.headX = -0.12 + abs(f) * 0.14; p.headZ = -s * 0.14; break; }
+    // Bend and clap low to one side, rise and clap high on the other.
+    case 'kaikotti': { const c = cos(beat), up = 0.5 + 0.5 * sin(beat / 2), side = sin(beat / 2 + 0.7), open = abs(c); p.lean = 0.42 * (1 - up); p.twist = side * 0.6; p.aL = p.aR = [0.95 + up * 1.35, (open * 0.75 - 0.3) * (1 - 2 * up)]; p.eL = p.eR = 0.55; p.sway = side * 0.15; p.lL = -Math.max(0, side) * 0.45; p.kL = 0.25 + Math.max(0, side) * 0.5; p.lR = -Math.max(0, -side) * 0.45; p.kR = 0.25 + Math.max(0, -side) * 0.5; p.y = -0.05 - (1 - up) * 0.05; p.headX = 0.2 - up * 0.35; break; }
+    // One arm out as if round a friend's shoulders while the feet kick out and hook back.
+    case 'hook': { const f = sin(beat * 2), left = Math.floor(b / 4) % 2, kick = [-0.25 - f * 0.65, 0.35 + Math.max(0, -f) * 1.2]; p.y = -0.04 + abs(cos(beat * 2)) * 0.09; p.aL = [0.15, 1.45]; p.eL = 0.15; p.aR = [0.75 + f * 0.2, 0.25]; p.eR = 1.75; if (left) { p.lL = kick[0]; p.kL = kick[1]; p.lR = -0.12; p.kR = 0.28; } else { p.lR = kick[0]; p.kR = kick[1]; p.lL = -0.12; p.kL = 0.28; } p.roll = (left ? 1 : -1) * 0.08; p.lean = 0.05 - f * 0.08; p.splay = 0.08; p.headZ = (left ? -1 : 1) * 0.1; break; }
+    // Straight arms swing one way, hips the other, passing in front and behind by turns.
+    case 'floss': { const s = sin(beat * 2), front = Math.floor(b + 0.25) % 2 ? 0.45 : -0.45; p.sway = -s * 0.15; p.roll = s * 0.08; p.aL = [front, 0.12 + s * 0.72]; p.aR = [-front, 0.12 - s * 0.72]; p.eL = p.eR = 0.06; p.kL = 0.2 + Math.max(0, -s) * 0.3; p.kR = 0.2 + Math.max(0, s) * 0.3; p.lL = -p.kL * 0.5; p.lR = -p.kR * 0.5; p.y = -0.03; p.splay = 0.1; break; }
   }
 }
 export const EMOTE_LENGTH: Partial<Record<Emote, number>> = { wave: 2.4, cheer: 2.6, jump: 0.62, spin: 1.7 };
@@ -64,7 +76,10 @@ export class Crowd {
   readonly anchors = new Map<string, { head: THREE.Vector3; hand: THREE.Vector3 }>();
   private mesh = {} as Record<Part, THREE.InstancedMesh>;
   private count = {} as Record<Part, number>;
-  private phase = new Map<string, { walk: number; blend: number; pose: Pose }>();
+  private phase = new Map<string, { walk: number; blend: number; lie: number; pose: Pose }>();
+  /** Cups and sticks people have put down. They stay a while, then someone tidies up. */
+  private left: { held: PlayerState['held']; at: THREE.Matrix4; until: number }[] = [];
+  setDown(held: PlayerState['held'], x: number, z: number, until: number) { this.left.push({ held, at: new THREE.Matrix4().makeRotationY(Math.random() * 6).setPosition(x, 0, z), until }); if (this.left.length > 12) this.left.shift(); }
 
   constructor() {
     const lambert = new THREE.MeshLambertMaterial({ vertexColors: true }), basic = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -91,22 +106,26 @@ export class Crowd {
   update(people: Iterable<PlayerState>, now: number, beat: number, dt: number) {
     for (const k in this.mesh) this.count[k as Part] = 0;
     for (const p of people) this.draw(p, now, beat, dt);
+    this.left = this.left.filter(l => now < l.until);
+    for (const l of this.left) { const cup = l.held === 'chai' || l.held === 'cocoa', m = this.b.makeTranslation(0, cup ? 0.35 : l.held.startsWith('glow') ? 0.085 : 0.03, 0).premultiply(l.at); if (!cup) m.multiply(this.a.makeRotationX(l.held.startsWith('glow') ? 0.2 : 0.25)).multiply(this.a.makeTranslation(0, l.held.startsWith('glow') ? 0.31 : 0.32, 0)); this.put(cup ? 'cup' : l.held.startsWith('glow') ? 'glow' : 'stick', m, cup ? '#fff1dc' : GLOW[l.held]); }
     for (const k in this.mesh) { const m = this.mesh[k as Part]; m.count = Math.min(this.count[k as Part], m.instanceMatrix.count); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   private draw(s: PlayerState, now: number, beat: number, dt: number) {
-    let st = this.phase.get(s.id); if (!st) { st = { walk: Math.random() * 6, blend: 0, pose: rest() }; this.phase.set(s.id, st); }
+    let st = this.phase.get(s.id); if (!st) { st = { walk: Math.random() * 6, blend: 0, lie: 0, pose: rest() }; this.phase.set(s.id, st); }
     st.blend += ((s.speed > 0.2 ? Math.min(1, s.speed / 4) : 0) - st.blend) * Math.min(1, dt * 10); st.walk += dt * (2.2 + s.speed * 1.35);
     const w = rest(), g = st.blend, sw = sin(st.walk), run = Math.max(0, (s.speed - 5) / 4);
     const breathe = sin(now * 1.7 + st.walk * 0.02);
     w.lL = sw * 0.72 * g; w.lR = -sw * 0.72 * g; w.kL = Math.max(0, cos(st.walk)) * 0.95 * g; w.kR = Math.max(0, -cos(st.walk)) * 0.95 * g;
     w.aL = [-sw * 0.62 * g, 0.16 + breathe * 0.015]; w.aR = [sw * 0.62 * g, 0.16 + breathe * 0.015]; w.eL = w.eR = 0.25 + 0.5 * g + run * 0.6; w.lean = (0.06 + run * 0.12) * g; w.y = abs(cos(st.walk)) * 0.045 * g + breathe * 0.006; w.twist = sw * 0.12 * g;
     if (s.held !== 'none') { const up = s.held.startsWith('glow'); w.aR = up ? [2.2 + sin(beat * PI) * 0.25, 0.25 + sin(beat * PI) * 0.2] : [0.75, 0.12]; w.eR = up ? 0.35 : 0.95; }
-    if (s.emote) { const keep = w.aR; emotePose(w, s.emote, now - s.emoteAt, beat); if (s.held.startsWith('glow') && w.aR === keep) w.aR = [2.2, 0.3]; }
+    if (s.emote) { const keep = w.aR; emotePose(w, s.emote, now - s.emoteAt, beat); if (s.held.startsWith('glow') && w.aR === keep) w.aR = [2.2, 0.3]; if ((s.held === 'chai' || s.held === 'cocoa') && s.emote !== 'cheer') { w.aR = [0.75, 0.12]; w.eR = 0.95; } } // nobody dances their drink onto the floor
+    if (s.rest != null) { Object.assign(w, rest()); w.aL = [-0.1, 0.42]; w.eL = 0.35; w.aR = s.held === 'none' ? [0.55, 0.3] : [0.5, 0.4]; w.eR = s.held === 'none' ? 1.7 : 1.0; w.headX = 0.12; w.y = breathe * 0.004; if (s.rest % 3 !== 1) { w.lR = -0.75; w.kR = 1.45; } }
     // Ease between poses so nothing snaps.
     const k = Math.min(1, dt * 16), P = st.pose; for (const key in P) { const kk = key as keyof Pose, to = w[kk]; if (Array.isArray(to)) { const f = P[kk] as [number, number]; f[0] += (to[0] - f[0]) * k; f[1] += (to[1] - f[1]) * k; } else (P as unknown as Record<string, number>)[kk] = kk === 'spin' ? to as number : (P[kk] as number) + ((to as number) - (P[kk] as number)) * k; }
 
     const L = s.look, trousers = '#2c3f4a', root = this.base.makeRotationY(s.heading + P.spin).setPosition(s.x, s.floor ?? 0, s.z), HIP = 0.79;
+    st.lie += ((s.rest != null ? 1 : 0) - st.lie) * Math.min(1, dt * 4.5); if (st.lie > 0.002) root.multiply(this.a.makeTranslation(0, 0.24 * st.lie, 0.85 * st.lie)).multiply(this.a.makeRotationX(-PI / 2 * st.lie));
     const hips = this.joint(this.body, root, P.sway, HIP + P.y, 0, 0, 0, 0), t = this.a;
     // A lower stance when knees bend keeps feet near the ground.
     this.put('shadow', new THREE.Matrix4().makeTranslation(s.x, (s.floor ?? 0) + 0.06, s.z));
@@ -119,7 +138,7 @@ export class Crowd {
       const [f, o] = side < 0 ? P.aR : P.aL, el = side < 0 ? P.eR : P.eL;
       const arm = this.joint(M(), torso, side * 0.235, 0.46, 0, -f, 0, side * o); this.put('upperArm', arm, L.coat);
       const fore = this.joint(M(), arm, 0, -0.26, 0, -el, 0, 0); this.put('foreArm', fore, L.coat); this.put('hand', fore, L.skin);
-      if (side < 0) this.hold(s, fore);
+      if (side < 0) this.hold(s, fore, P.spin);
       const [l, kn] = side < 0 ? [P.lR, P.kR] : [P.lL, P.kL];
       const thigh = this.joint(M(), hips, side * 0.115, 0, 0, l, 0, side * P.splay); this.put('thigh', thigh, trousers);
       const shin = this.joint(t, thigh, 0, -0.33, 0, kn, 0, 0); this.put('shin', shin, trousers); this.put('boot', this.joint(M(), shin, 0, -0.065, 0, 0, 0, 0), '#6b3f2a');
@@ -127,9 +146,10 @@ export class Crowd {
     let an = this.anchors.get(s.id); if (!an) this.anchors.set(s.id, an = { head: new THREE.Vector3(), hand: new THREE.Vector3() });
     an.head.set(0, 0.55, 0).applyMatrix4(head);
   }
-  private hold(s: PlayerState, fore: THREE.Matrix4) {
+  private hold(s: PlayerState, fore: THREE.Matrix4, spin: number) {
     const an = this.anchors.get(s.id);
-    if (s.held === 'chai' || s.held === 'cocoa') this.put('cup', fore, '#fff1dc');
+    if (s.held === 'chai' || s.held === 'cocoa') { // drinks stay level whatever the arm is doing
+      this.v.set(0, -0.27, 0.05).applyMatrix4(fore); const { x, y, z } = this.v; this.put('cup', this.b.makeRotationY(s.heading + spin).setPosition(x, y, z).multiply(this.a.makeTranslation(0, 0.27, -0.03)), '#fff1dc'); }
     else if (s.held.startsWith('sparkler')) { this.put('stick', fore); an?.hand.set(0, -0.38, 0.48).applyMatrix4(fore); }
     else if (GLOW[s.held]) this.put('glow', fore, GLOW[s.held]);
   }

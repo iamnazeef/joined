@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EventTheme } from '../events/types';
 import { Kit, glowTexture, rng } from './kit';
 import { Bulbs, show, showGLSL } from './lights';
+import { buildLawn, fingerpost } from './lawn';
 
 /** Walkable area, and round things you cannot walk through. */
 export const BOUNDS = { x: 56, zMin: 1.7, zMax: 56 };
@@ -27,7 +28,7 @@ export function buildPark(theme: EventTheme) {
   // Lamp posts along the water and the market lane.
   for (let x = -54; x <= 54; x += 12) lamps.push([x, 11.2]);
   for (const x of [-4.6, 4.6]) for (const z of [22, 32, 42, 52]) lamps.push([x, z]);
-  for (const [x, z] of [[-24, 38], [28, 36], [40, 20], [44, 44], [-46, 46], [24, 50], [-24, 52]]) lamps.push([x, z]);
+  for (const [x, z] of [[-24, 38], [28, 36], [40, 20], [-46, 46], [24, 50], [-24, 52]]) lamps.push([x, z]);
   for (const [x, z] of lamps) {
     lit.add(new THREE.CylinderGeometry(0.07, 0.12, 4.2, 8), dark, { p: [x, 2.1, z] }); lit.add(new THREE.CylinderGeometry(0.22, 0.28, 0.4, 8), dark, { p: [x, 0.2, z] });
     bright.add(new THREE.SphereGeometry(0.27, 12, 8), '#ffe3b3', { p: [x, 4.4, z] }); lit.add(new THREE.ConeGeometry(0.36, 0.22, 8), dark, { p: [x, 4.75, z] });
@@ -57,7 +58,7 @@ export function buildPark(theme: EventTheme) {
     if (fairy) for (let i = 0; i < 34; i++) { const [a, b, c, k] = blobs[i % 5], t = r() * 6.28, h = r() * 1.7 - 0.85, q = Math.sqrt(1 - h * h); bulbs.add([x + (a + Math.cos(t) * q * k * 1.03) * s, (b + h * k) * s, z + (c + Math.sin(t) * q * k * 1.03) * s], i % 4 ? '#ffc56b' : '#7fe0d0', 0.5); }
     solids.push({ x, z, r: 0.55 * s });
   };
-  for (const [x, z, s, f] of [[-19, 15, 1.1, 1], [-20, 47, 1.2, 1], [19, 45, 1.2, 1], [30, 15.5, 1, 1], [46, 14, 1.2, 1], [-54, 14, 1.1, 1], [36, 30, 1.15, 1], [50, 30, 1.3, 0], [-54, 38, 1.3, 1], [-34, 44, 1.2, 1], [33, 47, 1.1, 1], [52, 50, 1.4, 0], [-46, 54, 1.3, 0], [-12, 54, 1.1, 0], [12, 54, 1.1, 0], [20, 32, 0.9, 0], [-19, 36, 0.95, 1]] as const) tree(x, z, s, !!f);
+  for (const [x, z, s, f] of [[-19, 15, 1.1, 1], [-20, 47, 1.2, 1], [19, 45, 1.2, 1], [30, 15.5, 1, 1], [46, 14, 1.2, 1], [-54, 14, 1.1, 1], [55, 36, 1.15, 1], [50, 30, 1.3, 0], [-54, 38, 1.3, 1], [-34, 44, 1.2, 1], [33, 47, 1.1, 1], [52, 50, 1.4, 0], [-46, 54, 1.3, 0], [-12, 54, 1.1, 0], [12, 54, 1.1, 0], [20, 32, 0.9, 0], [-19, 36, 0.95, 1]] as const) tree(x, z, s, !!f);
   for (let i = 0; i < 74; i++) { const a = i / 73; let x: number, z: number; if (i < 40) { x = -66 + i * 3.4; z = 61 + r() * 9; } else { x = (i % 2 ? 1 : -1) * (61 + r() * 10); z = 4 + ((i - 40) / 33) * 58; } if (z < 12) z += 6; tree(x + a, z, 1.2 + r() * 0.8, false); }
 
   // Kiosks: striped awnings, a lit counter, and a giant version of what they sell on the roof.
@@ -92,12 +93,13 @@ export function buildPark(theme: EventTheme) {
 
   // Benches facing the river, and picnic rugs on the lawn.
   for (const x of [-48, -36, -26, -14, 12, 37, 48]) lit.group({ p: [x, 0, 8.6] }, () => { lit.box(2.6, 0.1, 0.7, wood, { p: [0, 0.5, 0] }); lit.box(2.6, 0.5, 0.08, wood, { p: [0, 0.95, 0.36], r: [0.15, 0, 0] }); for (const s of [-1, 1]) lit.box(0.1, 0.5, 0.6, dark, { p: [s, 0.25, 0] }); solids.push({ x, z: 8.6, r: 0.9 }); });
-  for (const [x, z, c, a] of [[27, 23, '#d8568a', 0.3], [33, 38, '#e8a13a', -0.4], [43, 26, '#3d8f9c', 0.9], [42, 37, '#e5533d', 0.1], [-26, 46, '#3d8f9c', 0.5]] as const) lit.group({ p: [x, 0, z], r: [0, a, 0] }, () => {
+  for (const [x, z, c, a] of [[27, 23, '#d8568a', 0.3], [33, 38, '#e8a13a', -0.4], [43, 26, '#3d8f9c', 0.9], [-26, 46, '#3d8f9c', 0.5]] as const) lit.group({ p: [x, 0, z], r: [0, a, 0] }, () => {
     lit.box(3, 0.04, 2.4, c, { p: [0, 0.04, 0] }); for (const s of [-0.9, 0, 0.9]) lit.box(0.22, 0.045, 2.4, '#fff1dc', { p: [s, 0.043, 0] });
     lit.box(0.7, 0.42, 0.5, '#a8713f', { p: [0.8, 0.25, 0.3] }); lit.add(new THREE.CylinderGeometry(0.09, 0.07, 0.2, 8), '#fff1dc', { p: [0.1, 0.16, -0.5] });
     bright.add(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 8), '#ffc56b', { p: [-0.6, 0.22, 0.5] }); bulbs.add([x - 0.6, 0.35, z + 0.5], '#ff9d4a', 2);
   });
 
+  buildLawn(lit, bright, bulbs); fingerpost(lit, group, 5.4, 36.5, [{ text: 'Sky lawn', right: true }, { text: 'Dance floor', right: false }]); solids.push({ x: 5.4, z: 36.5, r: 0.3 });
   const stage = buildStage(lit, bright, bulbs); group.add(stage.mesh); solids.push({ x: STAGE.x - 9, z: STAGE.z, r: 5.2 }, { x: STAGE.x - 9, z: STAGE.z - 5, r: 2.6 }, { x: STAGE.x - 9, z: STAGE.z + 5, r: 2.6 });
 
   // Ground: one painted map holding grass, paving and the pools of lamplight.

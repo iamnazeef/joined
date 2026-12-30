@@ -36,7 +36,7 @@ export class Overhead {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(1.9, 0.356, 1); s.renderOrder = 6; this.group.add(s); this.names.set(id, s);
   }
   update(now: number, anchors: Map<string, { head: THREE.Vector3 }>, people: Map<string, PlayerState>, showNames: boolean, eye: THREE.Vector3) {
-    for (const [id, s] of this.names) { const a = anchors.get(id); s.visible = !!a && showNames; if (a) s.position.copy(a.head).add(new THREE.Vector3(0, people.get(id)?.hat !== 'none' ? 0.62 : 0.24, 0)); }
+    for (const [id, s] of this.names) { const a = anchors.get(id); s.visible = !!a && showNames && !(id === 'me' && people.get(id)?.rest != null); if (a) s.position.copy(a.head).add(new THREE.Vector3(0, people.get(id)?.hat !== 'none' ? 0.62 : 0.24, 0)); }
     this.live = this.live.filter(l => {
       const a = now - l.born, an = anchors.get(l.id), dur = l.kind ? 1.7 : 3; if (a > dur || !an) { this.group.remove(l.s); l.s.material.dispose(); return false; } if (a < 0) return true; l.s.visible = l.id === 'me' || an.head.distanceToSquared(eye) > 20;
       const hat = people.get(l.id)?.hat !== 'none' ? 0.4 : 0, pop = Math.min(1, a * 6), k = l.kind ? 0.42 : 0.92 * (1 + 0.35 * Math.sin(pop * Math.PI) * (1 - pop * 0.4)) * pop; l.s.scale.set(k, k * 1.1, 1);

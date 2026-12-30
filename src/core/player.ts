@@ -4,7 +4,7 @@
  */
 export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
 export type Hat = 'none' | 'cone' | 'top' | 'crown';
-export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump';
+export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump' | 'thumka' | 'naagin' | 'kuthu' | 'kaikotti' | 'hook' | 'floss';
 export type Held = 'none' | 'chai' | 'cocoa' | 'sparkler-gold' | 'sparkler-rose' | 'glow-aqua' | 'glow-pink' | 'glow-lime';
 
 export interface Look { skin: string; coat: string; hair: HairStyle; hairColor: string; scarf: string }
@@ -24,6 +24,8 @@ export interface PlayerState {
   heading: number;
   /** Ground speed, units per second. Drives the walk cycle. */
   speed: number;
+  /** Index of the blanket spot they are lying on, if they are lying down. */
+  rest?: number | null;
   emote: Emote | null;
   emoteAt: number;
 }
@@ -34,11 +36,12 @@ export const HAIRS: { id: HairStyle; label: string }[] = [
   { id: 'short', label: 'Short' }, { id: 'long', label: 'Long' }, { id: 'curly', label: 'Curly' }, { id: 'bun', label: 'Bun' },
 ];
 export const EMOTES: { id: Emote; label: string }[] = [
-  { id: 'wave', label: 'Wave' }, { id: 'cheer', label: 'Cheer' }, { id: 'step', label: 'Two-step' },
-  { id: 'bhangra', label: 'Bhangra' }, { id: 'disco', label: 'Disco' }, { id: 'spin', label: 'Spin' },
+  { id: 'wave', label: 'Wave' }, { id: 'cheer', label: 'Cheer' }, { id: 'step', label: 'Two-step' }, { id: 'spin', label: 'Spin' },
+  { id: 'bhangra', label: 'Bhangra' }, { id: 'kuthu', label: 'Kuthu' }, { id: 'thumka', label: 'Thumka' }, { id: 'naagin', label: 'Naagin' },
+  { id: 'kaikotti', label: 'Kaikottikali' }, { id: 'hook', label: 'Hook step' }, { id: 'disco', label: 'Disco' }, { id: 'floss', label: 'Floss' },
 ];
 /** Emotes that keep going until you move. */
-export const LOOPING = new Set<Emote>(['step', 'bhangra', 'disco']);
+export const LOOPING = new Set<Emote>(['step', 'bhangra', 'disco', 'thumka', 'naagin', 'kuthu', 'kaikotti', 'hook', 'floss']);
 export const REACTIONS = ['❤️', '🎉', '😂', '😮', '👏', '🔥', '🥳', '✨'];
 
 export function newPlayer(id: string, name: string, look: Look): PlayerState {

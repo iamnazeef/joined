@@ -20,7 +20,8 @@ npm run dev
 - Walk with a thumb stick, or WASD and arrow keys. Drag to look, pinch or scroll to zoom.
 - Pick a name, coat, skin tone and hair.
 - Six stalls: chai and cocoa, sparklers, party hats, glow sticks, rockets, and a wishing wall whose notes fall with the confetti at midnight.
-- Eight reactions that pop up over your head, six emotes and dances, and a jump.
+- Eight reactions that pop up over your head, twelve emotes and dances, and a jump. Q or the button on the right puts down whatever you are holding.
+- The sky lawn (`src/world/lawn.ts`): blankets in a dark corner where people lie down together. Lying back brings out faint stars, the Milky Way and shooting stars. `PlayerState.rest` says which spot someone is on, so real guests can share the blankets in phase 2.
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.
 - Your songs: the host picks MP3 files from their own device and they play one by one, with reorder, skip, pause and remove. The files stay in that browser's storage and are never uploaded. The app finds the beat of each song (`src/audio/beats.ts`), and the lights and dancers follow it. A song pauses 10 seconds before midnight and resumes after the show.

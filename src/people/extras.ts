@@ -1,11 +1,13 @@
 import { COATS, HAIRS, REACTIONS, SKINS, newPlayer, type Emote, type PlayerState } from '../core/player';
 import { rng } from '../world/kit';
+import { SPOTS } from '../world/lawn';
 import { BOUNDS, DECK, STAGE, type Solid } from '../world/park';
 
 /** Park extras: scenery that keeps the park from feeling empty. They have no names, and phase 2 can drop them. */
-type Job = 'watch' | 'dance' | 'stroll' | 'dj' | 'sit';
+type Job = 'watch' | 'dance' | 'stroll' | 'dj' | 'gaze';
 interface Extra { p: PlayerState; job: Job; to?: [number, number]; wait: number }
-const STOPS: [number, number][] = [[-40, 6], [-24, 5], [-9, 4.5], [7, 4.5], [34, 4.5], [42, 5], [2.4, 14], [-2.4, 24], [2.4, 34], [-2, 46], [22, 26.5], [38, 29.5], [-22, 24], [28, 42]];
+const STOPS: [number, number][] = [[-40, 6], [-24, 5], [-9, 4.5], [7, 4.5], [34, 4.5], [42, 5], [2.4, 14], [-2.4, 24], [2.4, 34], [-2, 46], [22, 26.5], [38, 29.5], [-22, 24], [28, 42], [35, 41]];
+const MOVES: Emote[] = ['bhangra', 'step', 'kuthu', 'disco', 'thumka', 'hook', 'naagin', 'kaikotti'];
 const HAIR_COLORS = ['#2a1b15', '#1a1416', '#5b3422', '#8f5a30', '#3a2a2a'];
 
 export class Extras {
@@ -13,18 +15,20 @@ export class Extras {
   constructor(private solids: Solid[]) {
     const r = this.r, make = (job: Job, x: number, z: number, h: number) => { const p = newPlayer(`extra-${this.list.length}`, '', { skin: SKINS[Math.floor(r() * 5)], coat: COATS[Math.floor(r() * 6)], hair: HAIRS[Math.floor(r() * 4)].id, hairColor: HAIR_COLORS[Math.floor(r() * 5)], scarf: COATS[Math.floor(r() * 6)] }); p.x = x; p.z = z; p.heading = h; p.hat = (['none', 'none', 'cone', 'none', 'top', 'none', 'crown'] as const)[Math.floor(r() * 7)]; this.list.push({ p, job, wait: r() * 6 }); return p; };
     for (const x of [-47, -31, -29.7, -18, -16.6, -9, 10.5, 12, 19, 31, 32.3, 45]) make('watch', x, 1.9 + r() * 0.5, Math.PI + (r() - 0.5) * 0.5);
-    ([[0, 0], [3, 3.6], [-1.5, -3.6], [4.6, -1.8], [6.8, 2.2], [1.8, -5], [6, -4.8], [-0.6, 4.8]] as const).forEach(([x, z], i) => { const p = make('dance', STAGE.x + 1.5 + x, STAGE.z + z, -Math.PI / 2 + (r() - 0.5) * 0.9); p.emote = (['bhangra', 'step', 'disco'] as Emote[])[i % 3]; if (i % 3 === 0) p.held = (['glow-pink', 'glow-aqua', 'glow-lime'] as const)[i / 3]; });
+    ([[0, 0], [3, 3.6], [-1.5, -3.6], [4.6, -1.8], [6.8, 2.2], [1.8, -5], [6, -4.8], [-0.6, 4.8]] as const).forEach(([x, z], i) => { const p = make('dance', STAGE.x + 1.5 + x, STAGE.z + z, -Math.PI / 2 + (r() - 0.5) * 0.9); p.emote = MOVES[i % MOVES.length]; if (i % 3 === 0) p.held = (['glow-pink', 'glow-aqua', 'glow-lime'] as const)[i / 3]; });
     for (let i = 0; i < 9; i++) { const s = STOPS[(i * 5 + 1) % STOPS.length]; const p = make('stroll', s[0] + r(), s[1] + r(), r() * 6); if (i % 3 === 0) p.held = i % 2 ? 'chai' : 'cocoa'; }
+    for (const i of [0, 1, 4, 7]) { const p = make('gaze', SPOTS[i].x, SPOTS[i].z, Math.PI); p.rest = i; p.hat = 'none'; }
     const dj = make('dj', DECK.x, STAGE.z, Math.PI / 2); dj.hat = 'none'; dj.floor = DECK.y;
   }
   update(dt: number, now: number, party: boolean, me: PlayerState, react: (id: string, emoji: string) => void) {
     const r = this.r;
     for (const e of this.list) {
       const p = e.p; e.wait -= dt;
-      if (r() < dt * (party ? 0.16 : 0.02)) react(p.id, REACTIONS[Math.floor(r() * REACTIONS.length)]);
+      if (r() < dt * (party ? 0.16 : e.job === 'gaze' ? 0.008 : 0.02)) react(p.id, REACTIONS[Math.floor(r() * REACTIONS.length)]);
       if (e.job === 'dj') { p.emote = 'step'; continue; }
+      if (e.job === 'gaze') continue;
       if (e.job === 'watch') { if (party && !p.emote) { p.emote = r() > 0.5 ? 'cheer' : 'wave'; p.emoteAt = now - r(); } if (!party) p.emote = null; continue; }
-      if (e.job === 'dance') { if (e.wait < 0) { p.emote = (['bhangra', 'step', 'disco'] as Emote[])[Math.floor(r() * 3)]; e.wait = 9 + r() * 14; } continue; }
+      if (e.job === 'dance') { if (e.wait < 0) { p.emote = MOVES[Math.floor(r() * MOVES.length)]; e.wait = 9 + r() * 14; } continue; }
       if (party && Math.hypot(p.x - me.x, p.z - me.z) < 40) { p.speed = 0; p.heading += angle(Math.PI - p.heading) * Math.min(1, dt * 3); if (!p.emote) { p.emote = r() > 0.4 ? 'cheer' : 'step'; p.emoteAt = now - r(); } continue; }
       p.emote = null;
       if (!e.to) { p.speed = 0; if (e.wait < 0) e.to = STOPS[Math.floor(r() * STOPS.length)]; continue; }

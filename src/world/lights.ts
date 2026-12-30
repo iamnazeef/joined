@@ -41,13 +41,13 @@ vec4 showAt(vec3 p,float id){
 
 const VERT = /* glsl */ `
 attribute vec3 tint; attribute vec3 meta; attribute float turn; // size, id, how much the show drives it
-uniform float uScale,uMin; ${showGLSL}
+uniform float uScale,uMin,uGain; ${showGLSL}
 varying vec3 vC; 
 void main(){
   vec4 w=modelMatrix*vec4(position,1.); vec4 mv=viewMatrix*w;
   vec4 s=showAt(w.xyz,meta.y);
   float tw=.95+.05*sin(uTime*2.+meta.y*70.);
-  vC=mix(tint*tw,s.rgb*(.25+s.a*1.2),meta.z)*power(turn);
+  vC=mix(tint*tw,s.rgb*(.25+s.a*1.2),meta.z)*power(turn)*uGain;
   gl_Position=projectionMatrix*mv;
   gl_PointSize=clamp(meta.x*uScale*projectionMatrix[1][1]/-mv.z,uMin,uScale*.7);
 }`;
@@ -83,7 +83,7 @@ export class Bulbs {
     g.setAttribute('turn', new THREE.Float32BufferAttribute(this.meta.filter((_, i) => i % 3 === 0).map((_, i) => typeof turn === 'number' ? turn : turn(this.pos[i * 3])), 1));
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { ...show, uMap: { value: map }, uScale: { value: 400 }, uMin: { value: 1.5 } },
+      uniforms: { ...show, uMap: { value: map }, uScale: { value: 400 }, uMin: { value: 1.5 }, uGain: { value: 1 } },
     });
     const pts = new THREE.Points(g, mat); pts.renderOrder = 3;
     trackTargetHeight(pts, mat);

@@ -9,10 +9,11 @@ import { COATS, LOOPING, SKINS, newPlayer, type Emote, type Held, type Hat, type
 import { buildSky } from './world/sky';
 import { buildCity, SCREEN } from './world/city';
 import { WHEEL, buildBoats, buildScreen, buildWheel } from './world/landmarks';
+import { DeepSky, LAWN, SPOTS } from './world/lawn';
 import { buildRiver } from './world/river';
 import { BOUNDS, SIGN, STAGE, buildPark, uLevel } from './world/park';
 import { MODES, show } from './world/lights';
-import { glowTexture } from './world/kit';
+import { glowTexture, rng } from './world/kit';
 import { Crowd, EMOTE_LENGTH } from './people/crowd';
 import { Extras, angle } from './people/extras';
 import { Fireworks } from './show/fireworks';
@@ -46,7 +47,8 @@ async function start() {
   const city = buildCity(theme.sky.low), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
   const crowd = new Crowd(), extras = new Extras(park.solids), overhead = new Overhead(), wishes = new Wishes(theme.kiosks.find(k => k.action === 'wish')!), confetti = new Confetti(phone ? 260 : 420);
   const works = new Fireworks(phone ? 14000 : 26000, phone ? 0.62 : 1, theme.mark, calm ? 0.25 : 1);
-  scene.add(buildSky(theme), city.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, wishes.group, confetti.mesh, works.points, works.smoke);
+  const deep = new DeepSky(phone ? 1700 : 2600, rng(77));
+  scene.add(buildSky(theme), deep.group, city.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, wishes.group, confetti.mesh, works.points, works.smoke);
 
   // City glow from across the water, cool night from behind, and whatever the fireworks throw.
   const sky = new THREE.HemisphereLight('#a9d3dc', '#5a5a48', 1.75), cityGlow = new THREE.DirectionalLight('#ffb27a', 1.5), soft = new THREE.DirectionalLight('#ffe9d2', 1.2), burst = new THREE.DirectionalLight('#fff', 0);
@@ -56,13 +58,17 @@ async function start() {
   // The visitor
   const saved = load(), look: Look = { skin: SKINS[2], coat: COATS[0], scarf: COATS[1], hair: 'short', hairColor: '#2a1b15', ...saved.look };
   const me: PlayerState = newPlayer('me', '', look); me.x = SIGN.x; me.z = 13.4; me.heading = 0;
-  const people = new Map<string, PlayerState>([['me', me]]); let joined = false, near: KioskSpec | 'photo' | 'sound' | null = null, clock = 0, sparkleUntil = 0, homeUntil = 0;
+  const people = new Map<string, PlayerState>([['me', me]]); let joined = false, near: KioskSpec | 'photo' | 'sound' | 'sky' | null = null, clock = 0, sparkleUntil = 0, homeUntil = 0;
 
   const actions = {
     look(l: Look) { me.look = { ...l }; save({ name: load().name, look: me.look }); },
     join(name: string) { me.name = name; save({ name, look: me.look }); audio.unlock(); songs.unlock(); audio.set(session.state.track, session.state.playing); joined = true; controls.enabled = true; controls.pitch = homePitch(); me.x = 0; me.z = 44; me.heading = Math.PI; view.set(0, 3, 54); overhead.setName('me', name); ui.enter(); resize(); canvas.focus({ preventScroll: true }); },
     react(emoji: string) { overhead.react('me', emoji, clock); audio.pop(0.9 + Math.random() * 0.4); },
-    emote(e: Emote) { if (e === 'jump' && me.emote === 'jump') return; if (me.emote === e && LOOPING.has(e)) { me.emote = null; return; } me.emote = e; me.emoteAt = clock; },
+    emote(e: Emote) { if (me.rest != null) { if (e === 'jump') actions.rise(); return; } if (e === 'jump' && me.emote === 'jump') return; if (me.emote === e && LOOPING.has(e)) { me.emote = null; return; } me.emote = e; me.emoteAt = clock; },
+    /** Put down whatever is in your hand. */
+    drop() { if (me.held === 'none') return; const a = me.heading - 0.5, r = me.rest != null ? 0.75 : 0.6; crowd.setDown(me.held, me.x + Math.sin(a) * r, me.z + Math.cos(a) * r, clock + 45); me.held = 'none'; audio.pop(0.7); },
+    lie(i: number) { const s = SPOTS[i]; ui.close(); me.rest = i; me.x = s.x; me.z = s.z; me.heading = Math.PI; me.speed = 0; me.emote = null; controls.maxPitch = 1.45; settle = clock; ui.tip('Lie back and look around. Get up whenever you like.', 5); },
+    rise() { if (me.rest == null) return; me.rest = null; controls.maxPitch = 0.75; settle = clock; },
     kiosk(k: KioskSpec, option: string) {
       if (k.action === 'hat') me.hat = option as Hat;
       else if (k.action === 'cocoa') { me.held = option as Held; ui.tip('Mind the steam.'); }
@@ -72,14 +78,17 @@ async function start() {
       else if (k.action === 'wish') { wishes.pin(option); ui.tip('Pinned. It comes down with the confetti at midnight.', 6); }
       audio.pop(1.2);
     },
-    interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near === 'sound') ui.sound(); else if (near) ui.kiosk(near); },
+    interact() { if (ui.busy) { ui.close(); return; } if (me.rest != null) actions.rise(); else if (near === 'sky') { const i = freeSpot(); if (i >= 0) actions.lie(i); } else if (near === 'photo') actions.photo(); else if (near === 'sound') ui.sound(); else if (near) ui.kiosk(near); },
     sound(s: Sound) { audio.setMuted(s.muted); audio.setVolume(s.all); audio.setMusic(s.music); audio.setPark(s.park); try { localStorage.setItem(SOUND, JSON.stringify(s)); } catch { /* private mode */ } },
     photo() { render(); ui.photo(canvas.toDataURL('image/jpeg', 0.9)); },
   };
   const level = loadSound(); audio.setMuted(level.muted); audio.setVolume(level.all); audio.setMusic(level.music); audio.setPark(level.park);
   const ui = new UI(session, actions, songs, level); songs.onNeedTap = () => ui.tip('Tap anywhere to start the music.', 8);
+  let settle = -9, wished = false;
+  function freeSpot() { const taken = new Set([...people.values()].map(p => p.rest)); let best = -1, d = 99; SPOTS.forEach((s, i) => { const q = Math.hypot(s.x - me.x, s.z - me.z); if (!taken.has(i) && q < d) { d = q; best = i; } }); return best; }
+  deep.onStreak = () => { if (!wished) { wished = true; ui.tip('A shooting star. Make a wish.', 4); } };
   const homePitch = () => innerHeight > innerWidth ? 0.16 : 0.06;
-  const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, escape: () => ui.close() }, homePitch());
+  const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, drop: actions.drop, escape: () => ui.busy ? ui.close() : actions.rise() }, homePitch());
 
   // Host commands
   works.onBurst = (kind, size, x, d) => audio.burstSound(kind, size, x, d); works.onLaunch = x => audio.launchSound(x);
@@ -90,7 +99,7 @@ async function start() {
     if (c.type === 'songs') saveSongs(s.list.songs);
     if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
     if (c.type === 'finale') { works.finale(wheel.rimPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.cheer(11); }
-    if (c.type === 'cinematic' && joined && !calm && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
+    if (c.type === 'cinematic' && joined && !calm && me.rest == null && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
     if (c.type === 'confetti') confetti.fire(new THREE.Vector3(me.x, 0, me.z));
     if (c.type === 'extras') for (const e of extras.list) if (!s.extras) { people.delete(e.p.id); crowd.anchors.delete(e.p.id); }
     if (c.type === 'rehearse' || c.type === 'moment' || c.type === 'endRehearsal') { lastClock = session.clock; works.clear(); partyUntil = 0; wishes.clear(); ui.quiet(); cinema.release(clock, 0.7); wheel.face.show(null); if (!s.power) session.dispatch({ type: 'power', on: true, instant: true }); }
@@ -124,8 +133,18 @@ async function start() {
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = baseFov = w / h < 0.75 ? 68 : w / h < 1.2 ? 62 : 54; if (joined || w >= 760) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, Math.round(h * 0.25), w, h); camera.updateProjectionMatrix(); controls.homePitch = homePitch(); }
   addEventListener('resize', resize); resize();
   canvas.addEventListener('pointerdown', () => cinema.release(clock, 0.8));
+  /** Whether the giant wheel, and so the countdown on it, is out of view. */
+  function findWheel() { camera.updateMatrixWorld(); spot.copy(WHEEL).project(camera); const edge = away ? 0.78 : 0.95; away = spot.z > 1 || Math.abs(spot.x) > edge || Math.abs(spot.y) > edge; }
   function moveCamera(dt: number) {
     if (!joined) { const wide = innerWidth >= 760, a = calm ? 0 : Math.sin(clock * 0.16) * 0.1; camera.position.set(me.x + Math.sin(a) * 5 + (wide ? -0.6 : 0), 1.55, me.z + Math.cos(a) * (wide ? 5.2 : 5.6)); camera.lookAt(me.x + (wide ? -0.6 : 0), wide ? 2.2 : 2.35, me.z - 1); return; }
+    if (me.rest != null) {
+      // Flat on your back: eyes at the pillow, and the view drifts up until you steer it yourself.
+      const t = session.clock, show = t > -1 && t < theme.finaleLength || clock < partyUntil, own = controls.lastLook > settle && clock - controls.lastLook < (show ? 14 : 1e9);
+      if (!own) { const k = Math.min(1, dt * 1.3); controls.yaw += angle((show ? 0.28 : 0) - controls.yaw) * k; controls.pitch += ((show ? 0.62 : 0.98) - controls.pitch) * k; }
+      const cp = Math.cos(controls.pitch); dir.set(-Math.sin(controls.yaw) * cp, Math.sin(controls.pitch), -Math.cos(controls.yaw) * cp); want.set(me.x, 0.85, me.z + 0.55); view.lerp(want, 1 - Math.exp(-dt * 2.4)); zoom *= Math.exp(-dt * 3);
+      camera.position.copy(view); camera.lookAt(view.x + dir.x * 40, view.y + dir.y * 40, view.z + dir.z * 40); cinema.apply(camera, clock, controls.yaw, controls.pitch, baseFov - zoom * 16); lead = false; findWheel(); if (dimmed && !cinema.flying) ui.dim(dimmed = false); return;
+    }
+    if (controls.pitch > 0.75) controls.pitch += (homePitch() - controls.pitch) * Math.min(1, dt * 3.5);
     if (clock < homeUntil && clock - 1 > homeUntil - 5) controls.pitch += (homePitch() + 0.12 - controls.pitch) * Math.min(1, dt * 1.2);
     // Lights out: turn towards the wheel and close in, unless they are steering for themselves.
     const t = session.clock, count = !calm && t > -10.2 && t < 0, own = clock - controls.lastLook < 12 && clock - controls.lastLook < t + 11;
@@ -141,12 +160,14 @@ async function start() {
     if (cinema.aloft(clock)) { controls.yaw = 0.2; controls.pitch = homePitch() + 0.08; } // come back facing the show
     if (cinema.flying && Math.hypot(controls.x, controls.y) > 0.08) cinema.release(clock, 0.8);
     cinema.apply(camera, clock, controls.yaw, controls.pitch, baseFov - zoom * (camera.aspect < 0.75 ? 24 : 16));
-    camera.updateMatrixWorld(); spot.copy(WHEEL).project(camera); const edge = away ? 0.78 : 0.95; away = spot.z > 1 || Math.abs(spot.x) > edge || Math.abs(spot.y) > edge;
+    findWheel();
     if (dimmed && !cinema.flying) ui.dim(dimmed = false);
   }
 
   function walk(dt: number) {
     controls.read(dt); const { x, y } = controls, push = Math.hypot(x, y);
+    ui.setHeld(me.held);
+    if (me.rest != null) { if (push > 0.3) actions.rise(); else { near = null; ui.setNear('Get up'); return; } }
     if (push > 0.08 && !(ui.busy && phone)) {
       const s = Math.sin(controls.yaw), c = Math.cos(controls.yaw), wx = x * c - y * s, wz = -x * s - y * c, speed = push * 7.2;
       me.heading += angle(Math.atan2(wx, wz) - me.heading) * Math.min(1, dt * 12); me.speed += (speed - me.speed) * Math.min(1, dt * 9); if (me.emote && me.emote !== 'jump') me.emote = null;
@@ -157,7 +178,8 @@ async function start() {
     const len = me.emote && EMOTE_LENGTH[me.emote]; if (len && clock - me.emoteAt > len) me.emote = null;
     near = null; let best = 4.6; for (const k of theme.kiosks) { const d = Math.hypot(k.x - me.x, k.z - me.z); if (d < best) { best = d; near = k; } } if (!near && Math.abs(me.x - SIGN.x) < 6.5 && Math.abs(me.z - SIGN.z) < 2.6) near = 'photo';
     if (!near && Math.hypot(me.x - STAGE.x + 5.6, me.z - STAGE.z) < 3.6) near = 'sound';
-    ui.setNear(near === 'photo' ? 'Take a photo' : near === 'sound' ? 'Music volume' : near ? `Visit ${near.name}` : null);
+    if (!near && Math.hypot(me.x - LAWN.x, me.z - LAWN.z) < LAWN.r && freeSpot() >= 0) near = 'sky';
+    ui.setNear(near === 'sky' ? 'Lie down and watch the sky' : near === 'photo' ? 'Take a photo' : near === 'sound' ? 'Music volume' : near ? `Visit ${near.name}` : null);
   }
 
   const palette = theme.palettes.map(p => p.colors.map(c => new THREE.Color(c)));
@@ -191,10 +213,10 @@ async function start() {
   function render() { renderer.render(scene, camera); }
   let slow = 0, frames = 0;
   function tick(dt: number) {
-    clock += dt; if (joined) { walk(dt); parkSounds(dt); stageSound(dt); } director(); lights(dt);
+    clock += dt; controls.now = clock; if (joined) { walk(dt); parkSounds(dt); stageSound(dt); } director(); lights(dt);
     const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
     if (session.state.autoShow && !party && session.clock < -18 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
-    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); boats.update(clock); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
+    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); boats.update(clock); deep.update(dt, clock, me.rest != null, controls.yaw); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); if (me.rest != null) crowd.anchors.get('me')?.head.copy(view).addScaledVector(dir, 5); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
   }
   let last = performance.now();
   function loop(now: number) {

@@ -8,7 +8,7 @@ import { icons } from './icons';
 
 export interface Actions {
   look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
-  kiosk(k: KioskSpec, option: string): void; interact(): void; sound(s: Sound): void; photo(): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; drop(): void; sound(s: Sound): void; photo(): void;
 }
 type Kid = Node | string | null | undefined | false;
 /** Tiny element builder. Text goes in as text, never as markup. */
@@ -24,7 +24,7 @@ export function clockText(s: number) { s = Math.max(0, Math.ceil(s)); const H = 
 export interface Sound { muted: boolean; all: number; music: number; park: number }
 
 export class UI {
-  private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
+  private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private dropBtn = h('button', { id: 'drop', class: 'btn', hidden: '', onclick: () => this.act.drop() }); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
   private hint = h('p', { id: 'hint', hidden: '' }); private news = h('p', { id: 'news', role: 'status', hidden: '' }); private big = h('div', { id: 'big', hidden: '' }, h('b')); private hud?: HTMLElement; private sheet?: HTMLElement; private sheetId = ''; private opener?: HTMLElement | null;
   private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private soundBtn?: HTMLElement; private number = h('div', { id: 'count', 'aria-hidden': 'true' }, h('b'));
   stick = h('div', { id: 'stick', 'aria-hidden': 'true' }, h('i'));
@@ -59,7 +59,7 @@ export class UI {
     this.reactBtn = h('button', { class: 'round', id: 'reactbtn', icon: 'react', 'aria-label': 'Reactions', 'aria-expanded': false, onclick: () => this.trays('reacts') });
     this.danceBtn = h('button', { class: 'round', id: 'dancebtn', icon: 'dance', 'aria-label': 'Dance and emotes', 'aria-expanded': false, onclick: () => this.trays('dances') });
     this.near.addEventListener('click', () => this.act.interact());
-    this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
+    this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, this.dropBtn, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
     this.root.append(this.hud, this.big, this.number, this.picker);
     this.tip(matchMedia('(pointer: coarse)').matches ? 'Left thumb walks. Drag anywhere else to look around.' : 'WASD or arrows to walk, drag to look, E at a stall, 1 to 8 to react.', 9);
   }
@@ -69,6 +69,8 @@ export class UI {
   say(t: string, s = 5) { if (t) this.flash(this.news, t, s); }
   /** The display font has no fixed-width digits, so each one sits in a slot of its own. */
   setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.replaceChildren(...[...big].map(c => c >= '0' && c <= '9' ? h('i', {}, c) : c)); if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
+  private holding = 'none';
+  setHeld(held: string) { if (held === this.holding) return; this.holding = held; const b = this.dropBtn; b.hidden = held === 'none'; b.textContent = `Put down ${held.startsWith('sparkler') ? 'sparkler' : held.startsWith('glow') ? 'glow stick' : held}`; }
   setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
   shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
   /** The big numbers, for whoever is facing away from the wheel. */
