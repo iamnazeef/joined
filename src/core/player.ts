@@ -1,0 +1,44 @@
+/**
+ * One person in the park, as plain data. This is what will travel over the wire
+ * when several people join; drawing it is the job of people/crowd.ts.
+ */
+export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
+export type Hat = 'none' | 'cone' | 'top' | 'crown';
+export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump';
+export type Held = 'none' | 'chai' | 'cocoa' | 'sparkler-gold' | 'sparkler-rose' | 'glow-aqua' | 'glow-pink' | 'glow-lime';
+
+export interface Look { skin: string; coat: string; hair: HairStyle; hairColor: string; scarf: string }
+
+export interface PlayerState {
+  id: string;
+  /** Empty for park extras, who are scenery and never carry a name. */
+  name: string;
+  look: Look;
+  hat: Hat;
+  held: Held;
+  x: number;
+  z: number;
+  /** Radians. 0 faces away from the river, PI faces the city. */
+  heading: number;
+  /** Ground speed, units per second. Drives the walk cycle. */
+  speed: number;
+  emote: Emote | null;
+  emoteAt: number;
+}
+
+export const SKINS = ['#f6d3b5', '#e2ac82', '#c2855a', '#93603d', '#5f3b26'];
+export const COATS = ['#e5533d', '#f0a732', '#1f9d8f', '#3d6fc4', '#d8568a', '#f3e6d0'];
+export const HAIRS: { id: HairStyle; label: string }[] = [
+  { id: 'short', label: 'Short' }, { id: 'long', label: 'Long' }, { id: 'curly', label: 'Curly' }, { id: 'bun', label: 'Bun' },
+];
+export const EMOTES: { id: Emote; label: string }[] = [
+  { id: 'wave', label: 'Wave' }, { id: 'cheer', label: 'Cheer' }, { id: 'step', label: 'Two-step' },
+  { id: 'bhangra', label: 'Bhangra' }, { id: 'disco', label: 'Disco' }, { id: 'spin', label: 'Spin' },
+];
+/** Emotes that keep going until you move. */
+export const LOOPING = new Set<Emote>(['step', 'bhangra', 'disco']);
+export const REACTIONS = ['❤️', '🎉', '😂', '😮', '👏', '🔥', '🥳', '✨'];
+
+export function newPlayer(id: string, name: string, look: Look): PlayerState {
+  return { id, name, look, hat: 'none', held: 'none', x: 0, z: 0, heading: Math.PI, speed: 0, emote: null, emoteAt: 0 };
+}

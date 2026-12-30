@@ -1,0 +1,38 @@
+import { COATS, HAIRS, REACTIONS, SKINS, newPlayer, type Emote, type PlayerState } from '../core/player';
+import { rng } from '../world/kit';
+import { BOUNDS, STAGE, type Solid } from '../world/park';
+
+/** Park extras: scenery that keeps the park from feeling empty. They have no names, and phase 2 can drop them. */
+type Job = 'watch' | 'dance' | 'stroll' | 'dj' | 'sit';
+interface Extra { p: PlayerState; job: Job; to?: [number, number]; wait: number }
+const STOPS: [number, number][] = [[-40, 6], [-24, 5], [-9, 4.5], [7, 4.5], [34, 4.5], [42, 5], [2.4, 14], [-2.4, 24], [2.4, 34], [-2, 46], [22, 26.5], [38, 29.5], [-22, 24], [28, 42]];
+const HAIR_COLORS = ['#2a1b15', '#1a1416', '#5b3422', '#8f5a30', '#3a2a2a'];
+
+export class Extras {
+  readonly list: Extra[] = []; private r = rng(404);
+  constructor(private solids: Solid[]) {
+    const r = this.r, make = (job: Job, x: number, z: number, h: number) => { const p = newPlayer(`extra-${this.list.length}`, '', { skin: SKINS[Math.floor(r() * 5)], coat: COATS[Math.floor(r() * 6)], hair: HAIRS[Math.floor(r() * 4)].id, hairColor: HAIR_COLORS[Math.floor(r() * 5)], scarf: COATS[Math.floor(r() * 6)] }); p.x = x; p.z = z; p.heading = h; p.hat = (['none', 'none', 'cone', 'none', 'top', 'none', 'crown'] as const)[Math.floor(r() * 7)]; this.list.push({ p, job, wait: r() * 6 }); return p; };
+    for (const x of [-47, -31, -29.7, -18, -16.6, -9, 10.5, 12, 19, 31, 32.3, 45]) make('watch', x, 1.9 + r() * 0.5, Math.PI + (r() - 0.5) * 0.5);
+    ([[0, 0], [3, 3.6], [-1.5, -3.6], [4.6, -1.8], [6.8, 2.2], [1.8, -5], [6, -4.8], [-0.6, 4.8]] as const).forEach(([x, z], i) => { const p = make('dance', STAGE.x + 1.5 + x, STAGE.z + z, -Math.PI / 2 + (r() - 0.5) * 0.9); p.emote = (['bhangra', 'step', 'disco'] as Emote[])[i % 3]; if (i % 3 === 0) p.held = (['glow-pink', 'glow-aqua', 'glow-lime'] as const)[i / 3]; });
+    for (let i = 0; i < 9; i++) { const s = STOPS[(i * 5 + 1) % STOPS.length]; const p = make('stroll', s[0] + r(), s[1] + r(), r() * 6); if (i % 3 === 0) p.held = i % 2 ? 'chai' : 'cocoa'; }
+    make('dj', STAGE.x - 9.3, STAGE.z, Math.PI / 2).hat = 'none';
+  }
+  update(dt: number, now: number, party: boolean, me: PlayerState, react: (id: string, emoji: string) => void) {
+    const r = this.r;
+    for (const e of this.list) {
+      const p = e.p; e.wait -= dt;
+      if (r() < dt * (party ? 0.16 : 0.02)) react(p.id, REACTIONS[Math.floor(r() * REACTIONS.length)]);
+      if (e.job === 'dj') { p.emote = 'step'; continue; }
+      if (e.job === 'watch') { if (party && !p.emote) { p.emote = r() > 0.5 ? 'cheer' : 'wave'; p.emoteAt = now - r(); } if (!party) p.emote = null; continue; }
+      if (e.job === 'dance') { if (e.wait < 0) { p.emote = (['bhangra', 'step', 'disco'] as Emote[])[Math.floor(r() * 3)]; e.wait = 9 + r() * 14; } continue; }
+      if (party && Math.hypot(p.x - me.x, p.z - me.z) < 40) { p.speed = 0; p.heading += angle(Math.PI - p.heading) * Math.min(1, dt * 3); if (!p.emote) { p.emote = r() > 0.4 ? 'cheer' : 'step'; p.emoteAt = now - r(); } continue; }
+      p.emote = null;
+      if (!e.to) { p.speed = 0; if (e.wait < 0) e.to = STOPS[Math.floor(r() * STOPS.length)]; continue; }
+      const dx = e.to[0] - p.x, dz = e.to[1] - p.z, d = Math.hypot(dx, dz); if (d < 0.6) { e.to = undefined; e.wait = 3 + r() * 9; continue; }
+      let h = Math.atan2(dx, dz); const mx = me.x - p.x, mz = me.z - p.z, md = Math.hypot(mx, mz); if (md < 2 && Math.abs(angle(Math.atan2(mx, mz) - h)) < 1.2) h += 1.1;
+      p.heading += angle(h - p.heading) * Math.min(1, dt * 4); p.speed = 1.7; p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt; for (const o of this.solids) { const ox = p.x - o.x, oz = p.z - o.z, q = Math.hypot(ox, oz), R = o.r + 0.35; if (q < R && q > 0.001) { p.x = o.x + ox / q * R + oz / q * dt * 1.7; p.z = o.z + oz / q * R - ox / q * dt * 1.7; } }
+      p.z = Math.max(BOUNDS.zMin, p.z);
+    }
+  }
+}
+export const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

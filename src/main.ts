@@ -1,0 +1,169 @@
+import '@fontsource-variable/figtree/wght.css';
+import '@fontsource-variable/big-shoulders/wght.css';
+import './ui/style.css';
+import * as THREE from 'three';
+import { newYear } from './events/newYear';
+import { LoopbackTransport, Session } from './core/session';
+import { Controls } from './core/controls';
+import { COATS, LOOPING, SKINS, newPlayer, type Emote, type Held, type Hat, type Look, type PlayerState } from './core/player';
+import { buildSky } from './world/sky';
+import { buildCity, SCREEN } from './world/city';
+import { buildBoats, buildBridge, buildScreen, buildWheel } from './world/landmarks';
+import { buildRiver } from './world/river';
+import { BOUNDS, SIGN, buildPark, uLevel } from './world/park';
+import { MODES, show } from './world/lights';
+import { glowTexture } from './world/kit';
+import { Crowd, EMOTE_LENGTH } from './people/crowd';
+import { Extras, angle } from './people/extras';
+import { Fireworks } from './show/fireworks';
+import { Confetti, Lanterns, Overhead } from './show/extras';
+import { AudioEngine } from './audio/engine';
+import { UI, clockText } from './ui/ui';
+import type { KioskSpec } from './events/types';
+
+const theme = newYear;
+document.title = theme.title;
+const KEY = 'park-visitor';
+
+async function start() {
+  await Promise.all(['800 60px "Big Shoulders Variable"', '600 40px "Figtree Variable"'].map(f => document.fonts.load(f))).catch(() => {});
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches;
+  const canvas = document.getElementById('view') as HTMLCanvasElement;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  let ratio = Math.min(devicePixelRatio, phone ? 1.75 : 2); renderer.setPixelRatio(ratio);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2000);
+  scene.fog = new THREE.Fog('#0d3440', 45, 150);
+
+  const session = new Session(theme, new LoopbackTransport()), audio = new AudioEngine();
+
+  // The place
+  const bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
+  const crowd = new Crowd(), extras = new Extras(park.solids), overhead = new Overhead(), lanterns = new Lanterns(), confetti = new Confetti(phone ? 260 : 420);
+  const works = new Fireworks(phone ? 14000 : 26000, phone ? 0.62 : 1, theme.mark, calm ? 0.25 : 1);
+  scene.add(buildSky(theme), buildCity(theme.sky.low), bridge.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, lanterns.group, confetti.mesh, works.points);
+
+  // City glow from across the water, cool night from behind, and whatever the fireworks throw.
+  const sky = new THREE.HemisphereLight('#a9d3dc', '#5a5a48', 1.75), cityGlow = new THREE.DirectionalLight('#ffb27a', 1.5), soft = new THREE.DirectionalLight('#ffe9d2', 1.2), burst = new THREE.DirectionalLight('#fff', 0);
+  cityGlow.position.set(-10, 22, -60); soft.position.set(12, 26, 40); burst.position.set(0, 60, -70); scene.add(sky, cityGlow, soft, burst);
+  const spark = new THREE.PointLight('#ffcf80', 0, 9, 1.6), sparkGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); sparkGlow.visible = false; scene.add(spark, sparkGlow);
+
+  // The visitor
+  const saved = load(), look: Look = { skin: SKINS[2], coat: COATS[0], scarf: COATS[1], hair: 'short', hairColor: '#2a1b15', ...saved.look };
+  const me: PlayerState = newPlayer('me', '', look); me.x = SIGN.x; me.z = 13.4; me.heading = 0;
+  const people = new Map<string, PlayerState>([['me', me]]); let joined = false, near: KioskSpec | 'photo' | null = null, clock = 0, sparkleUntil = 0, homeUntil = 0;
+
+  const actions = {
+    look(l: Look) { me.look = { ...l }; save({ name: load().name, look: me.look }); },
+    join(name: string) { me.name = name; save({ name, look: me.look }); audio.unlock(); audio.set(session.state.track, session.state.playing); joined = true; controls.enabled = true; controls.pitch = homePitch(); me.x = 0; me.z = 44; me.heading = Math.PI; view.set(0, 3, 54); overhead.setName('me', name); ui.enter(); resize(); canvas.focus({ preventScroll: true }); },
+    react(emoji: string) { overhead.react('me', emoji, clock); audio.pop(0.9 + Math.random() * 0.4); },
+    emote(e: Emote) { if (e === 'jump' && me.emote === 'jump') return; if (me.emote === e && LOOPING.has(e)) { me.emote = null; return; } me.emote = e; me.emoteAt = clock; },
+    kiosk(k: KioskSpec, option: string) {
+      if (k.action === 'hat') me.hat = option as Hat;
+      else if (k.action === 'cocoa') { me.held = option as Held; ui.tip('Mind the steam.'); }
+      else if (k.action === 'glow') { me.held = `glow-${option}` as Held; ui.tip('Head to the dance floor and wave it.'); }
+      else if (k.action === 'sparkler') { me.held = `sparkler-${option}` as Held; sparkleUntil = clock + 60; }
+      else if (k.action === 'rocket') works.launch(option as 'peony', me.x * 0.6 + (Math.random() - 0.5) * 24, 52 + Math.random() * 18);
+      else if (k.action === 'wish') { lanterns.release(0, option, clock); controls.yaw = 0; ui.tip('Your lantern is rising over the river, straight ahead.', 6); }
+      audio.pop(1.2);
+    },
+    interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near) ui.kiosk(near); },
+    mute() { muted = !muted; audio.setMuted(muted); return muted; },
+    volume(v: number) { audio.setVolume(v); },
+    photo() { render(); ui.photo(canvas.toDataURL('image/jpeg', 0.9)); },
+  };
+  let muted = false;
+  const ui = new UI(session, actions);
+  const homePitch = () => innerHeight > innerWidth ? 0.16 : 0.06;
+  const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, escape: () => ui.close() }, homePitch());
+
+  // Host commands
+  works.onBurst = (s, d) => audio.boom(s, d); works.onLaunch = () => audio.whistle();
+  session.subscribe((c, s) => {
+    if (c.type === 'music') audio.set(s.track, s.playing);
+    if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
+    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.crowd(9); }
+    if (c.type === 'confetti') confetti.fire(new THREE.Vector3(me.x, 0, me.z));
+    if (c.type === 'extras') for (const e of extras.list) if (!s.extras) { people.delete(e.p.id); crowd.anchors.delete(e.p.id); }
+    if (c.type === 'rehearse' || c.type === 'moment' || c.type === 'endRehearsal') { lastClock = session.clock; works.clear(); partyUntil = 0; ui.quiet(); if (s.lightMode === 'hold') session.dispatch({ type: 'lights', mode: 'calm' }); }
+  });
+
+  // The night's timeline
+  let lastClock = session.clock, lastTick = 99, nextAuto = 3, partyUntil = 0;
+  function director() {
+    const t = session.clock, label = session.state.rehearsalAt ? 'Rehearsal' : theme.moments.find(m => m.id === session.state.moment)!.label;
+    // After a long sleep (a locked phone), skip cues that are already history.
+    if (t - lastClock < 5) for (const cue of theme.cues) if (lastClock < cue.at && t >= cue.at) session.dispatch(cue.run);
+    if (t < 0) {
+      const left = Math.ceil(-t), text = clockText(-t), small = session.state.rehearsalAt ? 'Rehearsing midnight' : `until midnight in ${label}`; if (joined) ui.setClock(text, small); screen.draw(session.state.rehearsalAt ? 'Rehearsal' : `Midnight in ${label}`, text, left <= 10 ? '#ff6a3d' : '#08303c', left <= 10 ? '#1f0a02' : '#fff3df');
+      if (left <= 10 && left !== lastTick) { if (joined) ui.shout(String(left)); audio.tick(left <= 3); if (left === 8) homeUntil = clock + 5; } lastTick = left;
+    } else {
+      if (lastClock < 0 && t < 5 && joined) ui.shout(theme.celebration, true, 6.5); if (joined) ui.setClock(theme.mark, session.state.rehearsalAt ? 'Rehearsal' : `It’s midnight in ${label}`.replace('It’s midnight', t > theme.finaleLength ? 'The new year is here' : 'It’s midnight'));
+      screen.draw(theme.celebration, theme.mark, '#ffc56b', '#3a1205'); if (t > theme.finaleLength + 10) { if (session.state.rehearsalAt) session.dispatch({ type: 'endRehearsal' }); else { const next = theme.moments.find(m => Date.parse(m.at) > Date.now()); if (next && t > 600) session.dispatch({ type: 'moment', id: next.id }); } }
+    }
+    lastClock = session.clock;
+  }
+
+  // Camera
+  const view = new THREE.Vector3(3, 1.6, 18), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3();
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.75 ? 68 : w / h < 1.2 ? 62 : 54; if (joined || w >= 760) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, Math.round(h * 0.25), w, h); camera.updateProjectionMatrix(); controls.homePitch = homePitch(); }
+  addEventListener('resize', resize); resize();
+  function moveCamera(dt: number) {
+    if (!joined) { const wide = innerWidth >= 760, a = calm ? 0 : Math.sin(clock * 0.16) * 0.1; camera.position.set(me.x + Math.sin(a) * 5 + (wide ? -0.6 : 0), 1.55, me.z + Math.cos(a) * (wide ? 5.2 : 5.6)); camera.lookAt(me.x + (wide ? -0.6 : 0), wide ? 2.2 : 2.35, me.z - 1); return; }
+    if (clock < homeUntil && clock - 1 > homeUntil - 5) controls.pitch += (homePitch() + 0.12 - controls.pitch) * Math.min(1, dt * 1.2);
+    const d = 7.4 * controls.zoom, cp = Math.cos(controls.pitch); dir.set(-Math.sin(controls.yaw) * cp, Math.sin(controls.pitch), -Math.cos(controls.yaw) * cp);
+    eye.set(me.x, 2.75 + 0.35 * controls.zoom, me.z); let back = d; // step in front of anything that would block the view
+    for (const o of park.solids) { const ox = me.x - o.x, oz = me.z - o.z, along = (ox * dir.x + oz * dir.z) / cp, off = Math.abs(ox * dir.z - oz * dir.x) / cp; if (along > 1 && along < d + o.r && off < Math.min(o.r, 1.6) + 0.35) back = Math.min(back, Math.max(2.4, along - o.r - 0.3)); }
+    want.copy(eye).addScaledVector(dir, -back); want.y = Math.max(0.7, Math.min(want.y + 0.35, 11));
+    view.lerp(want, 1 - Math.exp(-dt * 11)); camera.position.copy(view); camera.lookAt(view.x + dir.x * 40, view.y + dir.y * 40, view.z + dir.z * 40);
+  }
+
+  function walk(dt: number) {
+    controls.read(dt); const { x, y } = controls, push = Math.hypot(x, y);
+    if (push > 0.08 && !(ui.busy && phone)) {
+      const s = Math.sin(controls.yaw), c = Math.cos(controls.yaw), wx = x * c - y * s, wz = -x * s - y * c, speed = push * 7.2;
+      me.heading += angle(Math.atan2(wx, wz) - me.heading) * Math.min(1, dt * 12); me.speed += (speed - me.speed) * Math.min(1, dt * 9); if (me.emote && me.emote !== 'jump') me.emote = null;
+      me.x += wx / push * me.speed * dt; me.z += wz / push * me.speed * dt; if (ui.busy) ui.close();
+    } else me.speed *= Math.exp(-dt * 14);
+    for (const o of park.solids) { const dx = me.x - o.x, dz = me.z - o.z, d = Math.hypot(dx, dz), r = o.r + 0.32; if (d < r && d > 0.001) { me.x = o.x + dx / d * r; me.z = o.z + dz / d * r; } }
+    me.x = Math.max(-BOUNDS.x, Math.min(BOUNDS.x, me.x)); me.z = Math.max(BOUNDS.zMin, Math.min(BOUNDS.zMax, me.z));
+    const len = me.emote && EMOTE_LENGTH[me.emote]; if (len && clock - me.emoteAt > len) me.emote = null;
+    near = null; let best = 4.6; for (const k of theme.kiosks) { const d = Math.hypot(k.x - me.x, k.z - me.z); if (d < best) { best = d; near = k; } } if (!near && Math.abs(me.x - SIGN.x) < 6.5 && Math.abs(me.z - SIGN.z) < 2.6) near = 'photo';
+    ui.setNear(near === 'photo' ? 'Take a photo' : near ? `Visit ${near.name}` : null);
+  }
+
+  const palette = theme.palettes.map(p => p.colors.map(c => new THREE.Color(c)));
+  function lights(dt: number) {
+    const s = session.state, p = palette[theme.palettes.findIndex(q => q.id === s.palette)], k = Math.min(1, dt * 3); [show.uA, show.uB, show.uC].forEach((u, i) => u.value.lerp(p[i], k)); show.uMode.value = MODES[s.lightMode]; show.uCity.value += ((s.lightMode === 'hold' ? 0.22 : 1) - show.uCity.value) * Math.min(1, dt * 2.2); show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(works.flash);
+    uLevel.value += ((s.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(works.flash.r, works.flash.g, works.flash.b); burst.intensity = f * 2.2; if (f > 0.01) burst.color.copy(works.flash).multiplyScalar(1 / f);
+  }
+
+  const tint = new THREE.Color();
+  function sparkler() {
+    const on = me.held.startsWith('sparkler'); if (on && clock > sparkleUntil) me.held = 'none'; const hand = crowd.anchors.get('me')?.hand; sparkGlow.visible = on && !!hand; spark.intensity = 0; if (!on || !hand) return;
+    tint.set(me.held === 'sparkler-rose' ? '#ff8fb4' : '#ffd27a'); const fl = 0.8 + Math.random() * 0.4; spark.position.copy(hand); spark.color.copy(tint); spark.intensity = 9 * fl; sparkGlow.position.copy(hand); sparkGlow.material.color.copy(tint); sparkGlow.scale.setScalar(1 * fl);
+    for (let i = 0; i < 4; i++) works.spark(hand.x, hand.y, hand.z, (Math.random() - 0.5) * 5, (Math.random() - 0.3) * 5, (Math.random() - 0.5) * 5, tint, { life: 0.45, drag: 4, g: 5, size: 0.05, twinkle: 0.6 });
+  }
+
+  function render() { renderer.render(scene, camera); }
+  let slow = 0, frames = 0;
+  function tick(dt: number) {
+    clock += dt; if (joined) walk(dt); director(); lights(dt);
+    const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
+    if (session.state.autoShow && !party && session.clock < -12 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
+    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, works.flash); wheel.update(clock); bridge.update(clock); boats.update(clock); lanterns.update(clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined); moveCamera(dt);
+  }
+  let last = performance.now();
+  function loop(now: number) {
+    requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; tick(Math.min(raw, 0.1)); render();
+    // Trade sharpness for smoothness on slower devices.
+    if (raw < 0.5 && ++frames > 60) { slow += raw > 0.026 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50 && ratio > 1) { ratio = Math.max(1, ratio - 0.25); renderer.setPixelRatio(ratio); resize(); slow = 0; } }
+  }
+  ui.door(look, saved.name); tick(0.016); render(); document.getElementById('loading')?.remove();
+  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { park: { session, me, people, controls, works, tick, render, audio, renderer, camera, crowd, resize } });
+  if (location.hash === '#test') return; // the test drives time itself
+  requestAnimationFrame(t => { last = t; loop(t); });
+}
+function load(): { name: string; look?: Look } { try { return { name: '', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { name: '' }; } }
+function save(v: { name: string; look: Look }) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } }
+
+start().catch(e => { console.error(e); const l = document.getElementById('loading'); if (l) l.textContent = 'This browser can’t draw the park. Try an up-to-date Safari or Chrome.'; });

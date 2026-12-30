@@ -1,0 +1,95 @@
+import type { EventTheme } from '../events/types';
+
+/**
+ * The shared state of a hosted program, and the only way to change it.
+ *
+ * Every host control sends a HostCommand through a Transport. Today the transport
+ * is a loopback, so the command comes straight back. For live events, swap in a
+ * transport that sends commands to a server and receives everyone's from it.
+ * Nothing else in the app needs to know which one is in use.
+ */
+export type LightMode = 'calm' | 'pulse' | 'wave' | 'party' | 'hold';
+export type ShellKind = 'peony' | 'willow' | 'ring' | 'heart' | 'crackle' | 'mark';
+
+export type HostCommand =
+  | { type: 'music'; track?: string; playing?: boolean }
+  | { type: 'lights'; mode?: LightMode; palette?: string }
+  | { type: 'shell'; kind: ShellKind }
+  | { type: 'finale' }
+  | { type: 'autoShow'; on: boolean }
+  | { type: 'moment'; id: string }
+  | { type: 'rehearse'; seconds: number }
+  | { type: 'endRehearsal' }
+  | { type: 'confetti' }
+  | { type: 'announce'; text: string }
+  | { type: 'extras'; on: boolean };
+
+export interface SessionState {
+  track: string;
+  playing: boolean;
+  lightMode: LightMode;
+  palette: string;
+  autoShow: boolean;
+  moment: string;
+  /** Epoch ms of a practice countdown, or null when the real one is in charge. */
+  rehearsalAt: number | null;
+  extras: boolean;
+}
+
+export interface Transport {
+  send(command: HostCommand): void;
+  onCommand(handler: (command: HostCommand, at: number) => void): void;
+}
+
+export class LoopbackTransport implements Transport {
+  private handler: (command: HostCommand, at: number) => void = () => {};
+  send(command: HostCommand) { this.handler(command, Date.now()); }
+  onCommand(handler: (command: HostCommand, at: number) => void) { this.handler = handler; }
+}
+
+type Listener = (command: HostCommand, state: SessionState) => void;
+
+export class Session {
+  state: SessionState;
+  private listeners = new Set<Listener>();
+
+  constructor(readonly event: EventTheme, private transport: Transport) {
+    this.state = {
+      track: event.setList[0], playing: true, lightMode: 'calm', palette: event.palettes[0].id,
+      autoShow: true, moment: firstOpenMoment(event), rehearsalAt: null, extras: true,
+    };
+    transport.onCommand((command, at) => {
+      this.state = reduce(this.state, command, at);
+      for (const l of this.listeners) l(command, this.state);
+    });
+  }
+  dispatch(command: HostCommand) { this.transport.send(command); }
+  subscribe(l: Listener) { this.listeners.add(l); return () => this.listeners.delete(l); }
+
+  /** Epoch ms of the countdown now showing. */
+  get target() {
+    return this.state.rehearsalAt ?? Date.parse(this.event.moments.find(m => m.id === this.state.moment)!.at);
+  }
+  /** Seconds since zero. Negative while counting down. */
+  get clock() { return (Date.now() - this.target) / 1000; }
+}
+
+function firstOpenMoment(event: EventTheme) {
+  const over = (at: string) => Date.now() > Date.parse(at) + event.finaleLength * 1000;
+  const preferred = event.moments.find(m => m.id === event.defaultMoment)!;
+  if (!over(preferred.at)) return preferred.id;
+  return (event.moments.find(m => !over(m.at)) ?? preferred).id;
+}
+
+function reduce(s: SessionState, c: HostCommand, at: number): SessionState {
+  switch (c.type) {
+    case 'music': return { ...s, track: c.track ?? s.track, playing: c.playing ?? s.playing };
+    case 'lights': return { ...s, lightMode: c.mode ?? s.lightMode, palette: c.palette ?? s.palette };
+    case 'autoShow': return { ...s, autoShow: c.on };
+    case 'moment': return { ...s, moment: c.id, rehearsalAt: null };
+    case 'rehearse': return { ...s, rehearsalAt: at + c.seconds * 1000 };
+    case 'endRehearsal': return { ...s, rehearsalAt: null };
+    case 'extras': return { ...s, extras: c.on };
+    default: return s;
+  }
+}

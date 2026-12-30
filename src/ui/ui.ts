@@ -1,0 +1,105 @@
+import { SITE_NAME } from '../brand';
+import type { LightMode, Session, ShellKind } from '../core/session';
+import { COATS, EMOTES, HAIRS, REACTIONS, SKINS, type Emote, type Look } from '../core/player';
+import type { KioskSpec } from '../events/types';
+import { TRACKS } from '../audio/tracks';
+import { icons } from './icons';
+
+export interface Actions {
+  look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; mute(): boolean; volume(v: number): void; photo(): void;
+}
+type Kid = Node | string | null | undefined | false;
+/** Tiny element builder. Text goes in as text, never as markup. */
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener); else if (k === 'icon') el.innerHTML = icons[v as keyof typeof icons]; else if (v !== undefined) el.setAttribute(k, String(v)); }
+  el.append(...kids.filter(Boolean) as (Node | string)[]); return el;
+}
+const pad = (n: number) => String(n).padStart(2, '0');
+export function clockText(s: number) { s = Math.max(0, Math.ceil(s)); const H = Math.floor(s / 3600); return H ? `${H}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }
+
+export class UI {
+  private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
+  private hint = h('p', { id: 'hint', hidden: '' }); private news = h('p', { id: 'news', role: 'status', hidden: '' }); private big = h('div', { id: 'big', hidden: '' }, h('b')); private hud?: HTMLElement; private sheet?: HTMLElement; private sheetId = ''; private opener?: HTMLElement | null;
+  private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private vol = 0.8;
+  stick = h('div', { id: 'stick', 'aria-hidden': 'true' }, h('i'));
+
+  constructor(private session: Session, private act: Actions) { session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce') this.say(c.text, 6); }); }
+
+  door(look: Look, name: string) {
+    const e = this.session.event, input = h('input', { id: 'name', maxlength: 18, autocomplete: 'nickname', placeholder: 'What should we call you?', value: name, enterkeyhint: 'go' });
+    const group = (label: string, key: 'coat' | 'skin' | 'hair', items: { v: string; label: string }[]) => {
+      const row = h('div', { class: 'row', role: 'radiogroup', 'aria-label': label }), draw = () => row.replaceChildren(...items.map(o => { const on = look[key] === o.v, pick = () => { (look[key] as string) = o.v; if (key === 'coat') look.scarf = COATS[(COATS.indexOf(o.v) + 1) % COATS.length]; this.act.look(look); draw(); (row.querySelector('[aria-checked=true]') as HTMLElement).focus({ preventScroll: true }); };
+        return key === 'hair' ? h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': on, onclick: pick }, o.label) : h('button', { type: 'button', class: 'swatch', role: 'radio', 'aria-checked': on, 'aria-label': o.label, onclick: pick }, h('i', { style: `--c:${o.v}` })); }));
+      draw(); return h('div', { class: 'pick' }, h('span', { class: 'label' }, label), row);
+    };
+    const door = h('main', { id: 'door' },
+      h('header', {}, h('p', { class: 'site' }, SITE_NAME), h('h1', {}, e.title), h('p', {}, e.tagline)),
+      h('form', { onsubmit: (ev: Event) => { ev.preventDefault(); input.blur(); door.remove(); this.act.join(input.value.trim() || 'Guest'); } },
+        h('label', { for: 'name' }, 'Your name', input),
+        group('Coat', 'coat', COATS.map((v, i) => ({ v, label: ['Red', 'Yellow', 'Teal', 'Blue', 'Pink', 'Cream'][i] }))),
+        group('Skin', 'skin', SKINS.map((v, i) => ({ v, label: `Tone ${i + 1}` }))),
+        group('Hair', 'hair', HAIRS.map(x => ({ v: x.id, label: x.label }))),
+        h('button', { class: 'btn main', id: 'enter' }, 'Enter the park'),
+        h('p', { class: 'solo' }, 'It’s just you for now. The other people in the park are scenery.')));
+    this.root.append(door);
+  }
+
+  enter() {
+    const mute = h('button', { class: 'round', id: 'mute', icon: 'sound', 'aria-label': 'Mute sound', 'aria-pressed': false, onclick: () => { const m = this.act.mute(); mute.innerHTML = icons[m ? 'muted' : 'sound']; mute.setAttribute('aria-pressed', String(m)); } });
+    const host = h('button', { class: 'round', id: 'hostbtn', icon: 'host', 'aria-label': 'Host desk', onclick: () => this.sheetId === 'host' ? this.close() : this.host() });
+    const photo = h('button', { class: 'round', id: 'photobtn', icon: 'camera', 'aria-label': 'Take a photo', onclick: () => this.act.photo() });
+    this.reacts = h('div', { id: 'reacts', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Reactions' }, ...REACTIONS.map((r, i) => h('button', { 'aria-label': `React ${r}`, title: `Key ${i + 1}`, onclick: () => this.act.react(r) }, r)));
+    this.dances = h('div', { id: 'dances', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Emotes' }, ...EMOTES.map(e => h('button', { class: 'chip', onclick: () => { this.act.emote(e.id); if (innerWidth < 760) this.trays(); } }, e.label)));
+    this.reactBtn = h('button', { class: 'round', id: 'reactbtn', icon: 'react', 'aria-label': 'Reactions', 'aria-expanded': false, onclick: () => this.trays('reacts') });
+    this.danceBtn = h('button', { class: 'round', id: 'dancebtn', icon: 'dance', 'aria-label': 'Dance and emotes', 'aria-expanded': false, onclick: () => this.trays('dances') });
+    this.near.addEventListener('click', () => this.act.interact());
+    this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
+    this.root.append(this.hud, this.big);
+    this.tip(matchMedia('(pointer: coarse)').matches ? 'Left thumb walks. Drag anywhere else to look around.' : 'WASD or arrows to walk, drag to look, E at a stall, 1 to 8 to react.', 9);
+  }
+  private trays(open?: 'reacts' | 'dances') { for (const [n, t, b] of [['reacts', this.reacts, this.reactBtn], ['dances', this.dances, this.danceBtn]] as const) { const show = n === open && t.hidden; t.hidden = !show; b.setAttribute('aria-expanded', String(show)); } }
+  private flash(el: HTMLElement, text: string, s: number) { el.textContent = text; el.hidden = false; clearTimeout(this.timers[el.id]); this.timers[el.id] = window.setTimeout(() => (el.hidden = true), s * 1000); }
+  tip(t: string, s = 4) { this.flash(this.hint, t, s); }
+  say(t: string, s = 5) { if (t) this.flash(this.news, t, s); }
+  setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.textContent = big; if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
+  setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
+  shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
+  quiet() { this.big.hidden = true; }
+  get busy() { return !!this.sheet; }
+
+  close() { if (!this.sheet) return; this.sheet.remove(); this.sheet = undefined; this.sheetId = ''; document.getElementById('hostbtn')?.setAttribute('aria-expanded', 'false'); this.opener?.focus({ preventScroll: true }); }
+  private open(id: string, title: string, sub: string, ...kids: Kid[]) {
+    const keep = this.sheetId === id && this.sheet ? this.sheet.scrollTop : 0, again = this.sheetId === id, focusId = (document.activeElement as HTMLElement | null)?.dataset.k; if (!again) { this.close(); this.opener = document.activeElement as HTMLElement; }
+    const s = h('div', { id, class: 'sheet', role: 'dialog', 'aria-label': title, style: again ? 'animation:none' : undefined }, h('header', {}, h('div', {}, h('h2', {}, title), sub && h('p', {}, sub)), h('button', { class: 'round', icon: 'close', 'aria-label': 'Close', onclick: () => this.close() })), ...kids);
+    if (again) this.sheet!.replaceWith(s); else this.root.append(s); this.sheet = s; this.sheetId = id; s.scrollTop = keep; if (focusId) (s.querySelector(`[data-k="${focusId}"]`) as HTMLElement | null)?.focus({ preventScroll: true }); this.trays();
+  }
+
+  kiosk(k: KioskSpec) {
+    if (k.action === 'wish') {
+      const input = h('input', { type: 'text', id: 'wish', maxlength: 60, placeholder: 'My wish is…', 'aria-label': 'Your wish', autocomplete: 'off' });
+      this.open('kiosk', k.name, k.line, h('form', { onsubmit: (e: Event) => { e.preventDefault(); const v = input.value.trim(); if (!v) { input.focus(); return; } input.blur(); this.close(); this.act.kiosk(k, v); } }, h('div', { class: 'field' }, input, h('button', { class: 'btn main' }, 'Release')))); return;
+    }
+    this.open('kiosk', k.name, k.line, h('div', { class: 'row' }, ...k.options.map(o => h('button', { class: 'btn', onclick: () => { this.act.kiosk(k, o.id); if (k.action !== 'rocket') this.close(); } }, o.label))));
+  }
+  photo(url: string) { this.open('photo', 'Your photo', '', h('img', { src: url, alt: 'You in the park with the city behind' }), h('p', { style: 'margin-top:10px' }, 'Press and hold the picture to save it. On a computer, right-click it.')); }
+
+  host(again = false) {
+    if (!again) document.getElementById('hostbtn')?.setAttribute('aria-expanded', 'true');
+    const s = this.session, st = s.state, go = s.dispatch.bind(s), chip = (k: string, label: string, on: boolean | undefined, fn: () => void) => h('button', { class: 'chip', 'data-k': k, 'aria-pressed': on, onclick: fn }, label);
+    const toggle = (k: string, label: string, on: boolean, fn: () => void) => h('button', { class: 'toggle', 'data-k': k, role: 'switch', 'aria-checked': on, onclick: fn }, label, h('i'));
+    const shells: [ShellKind, string][] = [['peony', 'Peony'], ['willow', 'Willow'], ['ring', 'Ring'], ['heart', 'Heart'], ['crackle', 'Crackle'], ['mark', s.event.mark]], modes: [LightMode, string][] = [['calm', 'Calm'], ['pulse', 'On the beat'], ['wave', 'Wave'], ['party', 'Full party']];
+    const msg = h('input', { type: 'text', id: 'announce', maxlength: 80, placeholder: 'Say something to everyone', 'aria-label': 'Announcement', autocomplete: 'off' });
+    const old = document.getElementById('announce') as HTMLInputElement | null; if (old) msg.value = old.value;
+    this.open('host', 'Host desk', 'You run the night from here.',
+      h('section', {}, h('h3', {}, 'Countdown'), h('div', { class: 'row' }, ...s.event.moments.map(m => chip('m-' + m.id, m.label, st.moment === m.id && !st.rehearsalAt, () => go({ type: 'moment', id: m.id })))),
+        h('div', { class: 'row' }, h('button', { class: 'btn main', 'data-k': 'r15', onclick: () => { go({ type: 'rehearse', seconds: 15 }); this.close(); } }, 'Rehearse midnight'), !!st.rehearsalAt && h('button', { class: 'btn', 'data-k': 'rx', onclick: () => go({ type: 'endRehearsal' }) }, 'Stop rehearsal'))),
+      h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
+      h('section', {}, h('h3', {}, 'Music'), h('div', { class: 'songs' }, ...s.event.setList.map(id => { const t = TRACKS.find(x => x.id === id)!, on = st.track === id && st.playing; return h('button', { 'data-k': 't-' + id, 'aria-pressed': on, onclick: () => go({ type: 'music', track: id, playing: !on }) }, h('span', { class: on ? 'on' : '', icon: on ? 'pause' : 'play' }), h('span', {}, h('b', {}, t.title), h('small', {}, t.note))); })),
+        h('label', { class: 'line', for: 'vol' }, 'Volume', h('input', { type: 'range', id: 'vol', 'data-k': 'vol', min: 0, max: 100, value: Math.round(this.vol * 100), oninput: (e: Event) => this.act.volume(this.vol = Number((e.target as HTMLInputElement).value) / 100) }))),
+      h('section', {}, h('h3', {}, 'City lights'), h('div', { class: 'row' }, ...modes.map(([m, l]) => chip('l-' + m, l, st.lightMode === m, () => go({ type: 'lights', mode: m })))),
+        h('div', { class: 'row' }, ...s.event.palettes.map(p => h('button', { class: 'chip pal', 'data-k': 'p-' + p.id, 'aria-pressed': st.palette === p.id, onclick: () => go({ type: 'lights', palette: p.id }) }, h('i', {}, ...p.colors.map(c => h('s', { style: `background:${c}` }))), p.label)))),
+      h('section', {}, h('h3', {}, 'Announcement'), h('form', { class: 'field', onsubmit: (e: Event) => { e.preventDefault(); const v = msg.value.trim(); if (v) { msg.value = ''; msg.blur(); go({ type: 'announce', text: v }); } } }, msg, h('button', { class: 'btn' }, 'Show')), toggle('ex', 'Fill the park with scenery people', st.extras, () => go({ type: 'extras', on: !st.extras }))));
+  }
+}
