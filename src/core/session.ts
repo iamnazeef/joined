@@ -27,6 +27,8 @@ export type HostCommand =
   | { type: 'rehearse'; seconds: number }
   | { type: 'endRehearsal' }
   | { type: 'confetti' }
+  /** Everyone raises a glass together. */
+  | { type: 'toast'; text: string }
   | { type: 'announce'; text: string }
   | { type: 'extras'; on: boolean };
 

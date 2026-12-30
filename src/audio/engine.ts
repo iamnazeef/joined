@@ -104,6 +104,17 @@ export class AudioEngine {
   launchSound(x: number) { if (this.live()) this.sample('deep', this.ctx!.currentTime, 0.26, x, 1.15, 420, 0.2); }
   tick(final: boolean) { if (!this.live()) return; const at = this.ctx!.currentTime; this.osc('triangle', final ? 1046 : 523, at, 0.5, this.env(at, 0.3, 0.004, 0.45, this.fx)); this.osc('sine', final ? 523 : 262, at, 0.5, this.env(at, 0.3, 0.004, 0.4, this.room)); }
   pop(pitch = 1) { if (!this.live()) return; const at = this.ctx!.currentTime, o = this.osc('sine', 420 * pitch, at, 0.14, this.env(at, 0.16, 0.004, 0.13, this.fx)); o.frequency.exponentialRampToValueAtTime(860 * pitch, at + 0.09); }
+  /** Small party noises, close by. `x` is how far to the side. */
+  horn(level = 0.5, x = 0) { if (this.live()) this.sample('horn', this.ctx!.currentTime, level, x, 1, 5200, 0.12); }
+  bang(level = 0.6, x = 0) { if (this.live()) this.sample('bang', this.ctx!.currentTime, level, x, 1, 6000, 0.1); }
+  clink(level = 0.4, x = 0) { if (this.live()) this.sample('clink', this.ctx!.currentTime + 0.05, level, x, 1, 9000); }
+  private wheels?: { s: AudioBufferSourceNode; tone: BiquadFilterNode; g: GainNode };
+  /** Wheels on the ground. `speed` is 0 to 1; a scooter's fat tyres are softer than a board's. */
+  roll(speed: number, soft: boolean) {
+    if (!this.ctx) return; const x = this.ctx, now = x.currentTime;
+    if (!this.wheels) { if (speed < 0.02) return; const b = this.samples.pick('roll'); if (!b) return; const s = x.createBufferSource(), tone = x.createBiquadFilter(), g = x.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 5.2; tone.type = 'lowpass'; g.gain.value = 0; s.connect(tone).connect(g).connect(this.parkOut); s.start(); this.wheels = { s, tone, g }; }
+    const w = this.wheels; w.g.gain.setTargetAtTime(speed < 0.02 ? 0 : (soft ? 0.3 : 0.48) * speed ** 0.8, now, 0.08); w.s.playbackRate.setTargetAtTime(0.7 + speed * (soft ? 0.35 : 0.6), now, 0.1); w.tone.frequency.setTargetAtTime((soft ? 420 : 900) + speed * (soft ? 700 : 2100), now, 0.1);
+  }
   /** The whole park cheering at midnight. */
   cheer(seconds: number) { if (!this.live()) return; const x = this.ctx!; for (let t = 0, i = 0; t < seconds; t += 1.7, i++) { const b = this.samples.pick('cheer'); if (!b) return; const at = x.currentTime + t, s = x.createBufferSource(), g = x.createGain(), p = x.createStereoPanner(), v = 0.5 * (1 - t / seconds * 0.6); s.buffer = b; s.playbackRate.value = 0.93 + Math.random() * 0.12; p.pan.value = i % 2 ? 0.55 : -0.55; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + (t ? 1 : 0.35)); s.connect(g).connect(p).connect(this.parkOut); s.start(at); } }
 }

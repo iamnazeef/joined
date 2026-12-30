@@ -15,3 +15,8 @@ The first group was taken from the [ESC-50](https://github.com/karolpiczak/ESC-5
 | `chatter` | [Outside Talks #3](https://bigsoundbank.com/outside-talks-3-s2970.html), [#5](https://bigsoundbank.com/outside-talks-5-s3095.html) and [#6](https://bigsoundbank.com/outside-talks-6-s3096.html), layered so no conversation can be made out | Joseph Sardin, BigSoundBank |
 | `water` | [Small Waves Facing the Ocean](https://bigsoundbank.com/small-waves-facing-the-ocean-s1046.html) | Joseph Sardin, BigSoundBank |
 | `wind` | [Wind in the Trees](https://bigsoundbank.com/forest-wind-in-the-trees-s0904.html) | Joseph Sardin, BigSoundBank |
+| `horn-*` | [Party Horn 1](https://bigsoundbank.com/party-horn-1-s1553.html), [3](https://bigsoundbank.com/party-horn-3-s1555.html) and [5](https://bigsoundbank.com/party-horn-5-s1557.html) | Joseph Sardin, BigSoundBank |
+| `clink-*` | [Cheers, Champagne Flute 1](https://bigsoundbank.com/cheers-champagne-flute-1-s1335.html) and [2](https://bigsoundbank.com/cheers-champagne-flute-2-s1336.html) | Joseph Sardin, BigSoundBank |
+| `bang-1`, `bang-2` | [Balloon Burst](https://bigsoundbank.com/balloon-burst-s0551.html) | Joseph Sardin, BigSoundBank |
+| `bang-3` | [Champagne Cork](https://bigsoundbank.com/champagne-cork-s0211.html) | Joseph Sardin, BigSoundBank |
+| `roll` | [Trash Can Rolling on a Road 1](https://bigsoundbank.com/trash-can-rolling-on-a-road-1-s1287.html), evened out and looped | Joseph Sardin, BigSoundBank |

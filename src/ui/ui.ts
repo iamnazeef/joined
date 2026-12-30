@@ -8,7 +8,7 @@ import { icons } from './icons';
 
 export interface Actions {
   look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
-  kiosk(k: KioskSpec, option: string): void; interact(): void; drop(): void; sound(s: Sound): void; photo(): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; drop(): void; use(): void; sound(s: Sound): void; photo(): void;
 }
 type Kid = Node | string | null | undefined | false;
 /** Tiny element builder. Text goes in as text, never as markup. */
@@ -24,12 +24,12 @@ export function clockText(s: number) { s = Math.max(0, Math.ceil(s)); const H = 
 export interface Sound { muted: boolean; all: number; music: number; park: number }
 
 export class UI {
-  private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private dropBtn = h('button', { id: 'drop', class: 'btn', hidden: '', onclick: () => this.act.drop() }); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
+  private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private dropBtn = h('button', { id: 'drop', class: 'btn', hidden: '', onclick: () => this.act.drop() }); private useBtn = h('button', { id: 'use', class: 'btn main', hidden: '', onclick: () => this.act.use() }); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
   private hint = h('p', { id: 'hint', hidden: '' }); private news = h('p', { id: 'news', role: 'status', hidden: '' }); private big = h('div', { id: 'big', hidden: '' }, h('b')); private hud?: HTMLElement; private sheet?: HTMLElement; private sheetId = ''; private opener?: HTMLElement | null;
   private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private soundBtn?: HTMLElement; private number = h('div', { id: 'count', 'aria-hidden': 'true' }, h('b'));
   stick = h('div', { id: 'stick', 'aria-hidden': 'true' }, h('i'));
 
-  constructor(private session: Session, private act: Actions, private songs: Songs, private level: Sound) { songs.onChange = () => { if (this.sheetId === 'host') this.host(true); }; session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce') this.say(c.text, 6); }); }
+  constructor(private session: Session, private act: Actions, private songs: Songs, private level: Sound) { songs.onChange = () => { if (this.sheetId === 'host') this.host(true); }; session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce' || c.type === 'toast') this.say(c.text, 6); }); }
 
   door(look: Look, name: string) {
     const e = this.session.event, input = h('input', { id: 'name', maxlength: 18, autocomplete: 'nickname', placeholder: 'What should we call you?', value: name, enterkeyhint: 'go' });
@@ -59,7 +59,7 @@ export class UI {
     this.reactBtn = h('button', { class: 'round', id: 'reactbtn', icon: 'react', 'aria-label': 'Reactions', 'aria-expanded': false, onclick: () => this.trays('reacts') });
     this.danceBtn = h('button', { class: 'round', id: 'dancebtn', icon: 'dance', 'aria-label': 'Dance and emotes', 'aria-expanded': false, onclick: () => this.trays('dances') });
     this.near.addEventListener('click', () => this.act.interact());
-    this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, this.dropBtn, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
+    this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, this.useBtn, this.dropBtn, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
     this.root.append(this.hud, this.big, this.number, this.picker);
     this.tip(matchMedia('(pointer: coarse)').matches ? 'Left thumb walks. Drag anywhere else to look around.' : 'WASD or arrows to walk, drag to look, E at a stall, 1 to 8 to react.', 9);
   }
@@ -70,7 +70,7 @@ export class UI {
   /** The display font has no fixed-width digits, so each one sits in a slot of its own. */
   setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.replaceChildren(...[...big].map(c => c >= '0' && c <= '9' ? h('i', {}, c) : c)); if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
   private holding = 'none';
-  setHeld(held: string) { if (held === this.holding) return; this.holding = held; const b = this.dropBtn; b.hidden = held === 'none'; b.textContent = `Put down ${held.startsWith('sparkler') ? 'sparkler' : held.startsWith('glow') ? 'glow stick' : held}`; }
+  setHeld(held: string) { if (held === this.holding) return; this.holding = held; const b = this.dropBtn; b.hidden = held === 'none'; b.textContent = `Put down ${held.startsWith('sparkler') ? 'sparkler' : held.startsWith('glow') ? 'glow stick' : held === 'fizz' ? 'glass' : held}`; const u = ({ popper: 'Pop it', horn: 'Blow the horn', fizz: 'Raise a glass' } as Record<string, string>)[held]; this.useBtn.hidden = !u; this.useBtn.textContent = u ?? ''; }
   setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
   shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
   /** The big numbers, for whoever is facing away from the wheel. */
@@ -146,7 +146,7 @@ export class UI {
     this.open('host', 'Host desk', 'You run the night from here.',
       h('section', {}, h('h3', {}, 'Countdown'), h('div', { class: 'row' }, ...s.event.moments.map(m => chip('m-' + m.id, m.label, st.moment === m.id && !st.rehearsalAt, () => go({ type: 'moment', id: m.id })))),
         h('div', { class: 'row' }, h('button', { class: 'btn main', 'data-k': 'r15', onclick: () => { go({ type: 'rehearse', seconds: 15 }); this.close(); } }, 'Rehearse midnight'), !!st.rehearsalAt && h('button', { class: 'btn', 'data-k': 'rx', onclick: () => go({ type: 'endRehearsal' }) }, 'Stop rehearsal'))),
-      h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
+      h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti'), h('button', { class: 'btn', 'data-k': 'toast', onclick: () => { go({ type: 'toast', text: 'Raise a glass, everyone.' }); this.close(); } }, 'Toast')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
       this.playlist(),
       h('section', {}, h('h3', {}, 'Park music'), h('div', { class: 'songs' }, ...s.event.setList.map(id => { const t = TRACKS.find(x => x.id === id)!, on = st.track === id && st.playing; return h('button', { 'data-k': 't-' + id, 'aria-pressed': on, onclick: () => go({ type: 'music', track: id, playing: !on }) }, h('span', { class: on ? 'on' : '', icon: on ? 'pause' : 'play' }), h('span', {}, h('b', {}, t.title), h('small', {}, t.note))); })),
         this.slider('music', 'Music volume')),

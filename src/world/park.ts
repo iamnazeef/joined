@@ -3,11 +3,12 @@ import type { EventTheme } from '../events/types';
 import { Kit, glowTexture, rng } from './kit';
 import { Bulbs, show, showGLSL } from './lights';
 import { buildLawn, fingerpost } from './lawn';
+import { STAGE, buildFrame } from './floor';
+export { STAGE };
 
 /** Walkable area, and round things you cannot walk through. */
 export const BOUNDS = { x: 56, zMin: 1.7, zMax: 56 };
 export interface Solid { x: number; z: number; r: number }
-export const STAGE = { x: -39, z: 24 };
 /** Where the DJ stands: on a riser on top of the platform, just behind the booth. */
 export const DECK = { x: STAGE.x - 9.1, y: 1.3 };
 export const SIGN = { x: 24, z: 9.4 };
@@ -100,6 +101,7 @@ export function buildPark(theme: EventTheme) {
   });
 
   buildLawn(lit, bright, bulbs); fingerpost(lit, group, 5.4, 36.5, [{ text: 'Sky lawn', right: true }, { text: 'Dance floor', right: false }]); solids.push({ x: 5.4, z: 36.5, r: 0.3 });
+  buildFrame(lit, bulbs, solids);
   const stage = buildStage(lit, bright, bulbs); group.add(stage.mesh); solids.push({ x: STAGE.x - 9, z: STAGE.z, r: 5.2 }, { x: STAGE.x - 9, z: STAGE.z - 5, r: 2.6 }, { x: STAGE.x - 9, z: STAGE.z + 5, r: 2.6 });
 
   // Ground: one painted map holding grass, paving and the pools of lamplight.
@@ -118,6 +120,7 @@ function topper(k: Kit, kind: string) {
     if (kind === 'sparkler') for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI; k.box(1.7, 0.09, 0.09, i % 2 ? '#ffd98a' : '#ff9a5c', { p: [0, 0.6, 0], r: [0, 0, a] }); }
     if (kind === 'hat') { k.add(new THREE.ConeGeometry(0.55, 1.3, 18), '#e5533d', { p: [0, 0.5, 0], r: [0, 0, 0.12] }); k.add(new THREE.SphereGeometry(0.17, 10, 8), '#ffe3a0', { p: [-0.08, 1.2, 0] }); k.add(new THREE.TorusGeometry(0.42, 0.06, 6, 18), '#ffe3a0', { p: [0, 0.2, 0], r: [Math.PI / 2, 0.12, 0] }); }
     if (kind === 'glow') ['#5df0dc', '#ff6fb0', '#c5f25a'].forEach((c, i) => k.add(new THREE.CapsuleGeometry(0.11, 1.1, 4, 10), c, { p: [(i - 1) * 0.42, 0.5, 0], r: [0, 0, (1 - i) * 0.35] }));
+    if (kind === 'party') { k.add(new THREE.ConeGeometry(0.42, 1.2, 16), '#7a4fb0', { p: [0, 0.45, 0], r: [Math.PI, 0, 0.35] }); ['#ffc56b', '#3fe0cf', '#ff70a8', '#fff1dc', '#ff6a3d'].forEach((c, i) => k.box(0.16, 0.16, 0.05, c, { p: [0.05 + (i - 2) * 0.26, 1.25 + (i % 2) * 0.3, (i % 3) * 0.1], r: [i, i * 2, i] })); }
     if (kind === 'rocket') { k.add(new THREE.CylinderGeometry(0.26, 0.26, 0.95, 14), '#fff1dc', { p: [0, 0.6, 0], r: [0, 0, 0.2] }); k.add(new THREE.ConeGeometry(0.34, 0.5, 14), '#e5533d', { p: [-0.15, 1.3, 0], r: [0, 0, 0.2] }); k.box(0.06, 1.2, 0.06, '#8a5a3c', { p: [0.34, 0.2, 0], r: [0, 0, 0.2] }); }
   });
 }
@@ -174,7 +177,7 @@ function paintGround(lamps: [number, number][], theme: EventTheme) {
   g.globalAlpha = 1;
   const stone = (pts: [number, number][], w: number) => { for (const [ww, col] of [[w + 0.7, '#5d6462'], [w, '#8f948c']] as const) { g.strokeStyle = col; g.lineWidth = ww * sx; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke(); } };
   stone([[-82, 5.4], [82, 5.4]], 10.4); stone([[0, 8], [0, 60]], 7.5); stone([[-44, 24], [0, 24], [46, 30]], 4); stone([[0, 46], [34, 42], [46, 30], [44, 8]], 3); stone([[0, 46], [-32, 40], [-36, 30]], 3);
-  for (const k of theme.kiosks) { g.fillStyle = '#8f948c'; g.beginPath(); g.arc(X(k.x * 0.86), Z(k.z), 4.2 * sx, 0, 7); g.fill(); }
+  for (const k of theme.kiosks) { g.fillStyle = '#8f948c'; g.beginPath(); g.arc(X(k.x - Math.sign(k.x) * 1.6), Z(k.z), 4.2 * sx, 0, 7); g.fill(); }
   // Paving joints on the promenade
   g.strokeStyle = 'rgba(60,52,44,.35)'; g.lineWidth = 1.4;
   for (let z = 0; z < 11; z += 1.35) { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(S, Z(z)); g.stroke(); for (let x = (Math.round(z / 1.35) % 2) * 1.1; x < 160; x += 2.2) { g.beginPath(); g.moveTo(x * sx, Z(z)); g.lineTo(x * sx, Z(z + 1.35)); g.stroke(); } }
@@ -183,7 +186,7 @@ function paintGround(lamps: [number, number][], theme: EventTheme) {
   g.globalCompositeOperation = 'multiply'; g.fillStyle = '#7d95a0'; g.fillRect(0, 0, S, 1152); g.globalCompositeOperation = 'source-over';
   g.globalCompositeOperation = 'soft-light';
   const pool = (x: number, z: number, R: number, col: string) => { const q = g.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), R * sx); q.addColorStop(0, col); q.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = q; g.fillRect(X(x - R), Z(z - R), 2 * R * sx, 2 * R * sz); };
-  for (let n = 0; n < 2; n++) { for (const [x, z] of lamps) pool(x, z, 7.5, 'rgba(255,190,120,.62)'); for (const k of theme.kiosks) pool(k.x * 0.75, k.z + 0.8, 6.5, 'rgba(255,186,110,.75)'); pool(SIGN.x, SIGN.z - 2, 8, 'rgba(255,190,110,.6)'); }
+  for (let n = 0; n < 2; n++) { for (const [x, z] of lamps) pool(x, z, 7.5, 'rgba(255,190,120,.62)'); for (const k of theme.kiosks) pool(k.x - Math.sign(k.x) * 2.9, k.z + 0.8, 6.5, 'rgba(255,186,110,.75)'); pool(SIGN.x, SIGN.z - 2, 8, 'rgba(255,190,110,.6)'); }
   g.globalCompositeOperation = 'source-over';
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

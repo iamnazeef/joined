@@ -39,7 +39,7 @@ h1, h2, h3, p { margin: 0; } [hidden] { display: none !important; }
 #clock b i { display: inline-block; width: .515em; text-align: center; font-style: normal; } #clock b { display: block; font: 800 50px/.92 var(--display); } #clock span { font-size: 15px; font-weight: 600; }
 #tools { position: absolute; top: var(--t); right: var(--r); display: flex; gap: 8px; }
 #acts { position: absolute; right: var(--r); bottom: var(--b); display: grid; gap: 10px; }
-#acts { justify-items: end; } #acts .round { width: 60px; height: 60px; } #drop { background: var(--cream); color: #0a2832; min-height: 44px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
+#acts { justify-items: end; } #acts .round { width: 60px; height: 60px; } #use { min-height: 48px; white-space: nowrap; } #drop { background: var(--cream); color: #0a2832; min-height: 44px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
 .tray { position: absolute; right: calc(var(--r) + 72px); bottom: var(--b); background: rgba(7,34,44,.94); border-radius: 18px; padding: 8px; display: grid; gap: 4px; }
 #reacts { grid-template-columns: repeat(4, 52px); } #reacts button { width: 52px; height: 52px; font-size: 29px; line-height: 1; background: none; border-radius: 12px; } #reacts button:active { background: var(--deep2); }
 #dances { grid-template-columns: 1fr 1fr; width: 248px; gap: 6px; max-height: calc(100vh - 100px); overflow-y: auto; }
@@ -72,7 +72,7 @@ h1, h2, h3, p { margin: 0; } [hidden] { display: none !important; }
 #photo p { color: var(--soft); }
 @media (min-width: 760px) { .sheet { left: auto; right: var(--r); bottom: var(--b); width: 390px; border-radius: 20px; max-height: calc(100% - 110px); padding-bottom: 16px; } #host { top: calc(var(--t) + 62px); bottom: auto; }
   #door { padding: 40px 48px; } #door form { padding: 20px; } #clock b { font-size: 68px; } #hint { top: var(--t); } }
-@media (max-height: 520px) and (orientation: landscape) { #door { flex-direction: row; align-items: center; gap: 24px; padding-top: 10px; } #door h1 { font-size: 40px; } #door form { max-width: 390px; padding: 12px; gap: 6px; max-height: 100%; overflow-y: auto; } #acts { grid-auto-flow: column; } .tray { bottom: calc(var(--b) + 72px); right: var(--r); } #near { bottom: calc(var(--b) + 12px); } .sheet { max-height: 88%; } #clock b { font-size: 40px; } }
+@media (max-height: 520px) and (orientation: landscape) { #door { flex-direction: row; align-items: center; gap: 24px; padding-top: 10px; } #door h1 { font-size: 40px; } #door form { max-width: 390px; padding: 12px; gap: 6px; max-height: 100%; overflow-y: auto; } #acts { grid-auto-flow: column; } .tray { bottom: calc(var(--b) + 72px); right: var(--r); } #near { bottom: calc(var(--b) + 76px); } #hud:has(~ #big.words:not([hidden])) #near { bottom: calc(var(--b) + 76px); } #acts { align-items: center; } .sheet { max-height: 88%; } #clock b { font-size: 40px; } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
 
 /* Song list */

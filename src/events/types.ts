@@ -26,7 +26,7 @@ export interface Moment { id: string; label: string; at: string }
 export interface Palette { id: string; label: string; colors: [string, string, string] }
 export interface Cue { at: number; run: HostCommand }
 
-export type KioskAction = 'cocoa' | 'sparkler' | 'hat' | 'glow' | 'rocket' | 'wish';
+export type KioskAction = 'cocoa' | 'sparkler' | 'hat' | 'glow' | 'rocket' | 'wish' | 'party';
 export interface KioskSpec {
   id: string;
   name: string;

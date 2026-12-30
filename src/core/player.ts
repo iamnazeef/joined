@@ -4,8 +4,9 @@
  */
 export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
 export type Hat = 'none' | 'cone' | 'top' | 'crown';
-export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump' | 'thumka' | 'naagin' | 'kuthu' | 'kaikotti' | 'hook' | 'floss';
-export type Held = 'none' | 'chai' | 'cocoa' | 'sparkler-gold' | 'sparkler-rose' | 'glow-aqua' | 'glow-pink' | 'glow-lime';
+export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump' | 'thumka' | 'naagin' | 'kuthu' | 'kaikotti' | 'hook' | 'floss' | 'toast' | 'blow';
+export type Held = 'none' | 'chai' | 'cocoa' | 'sparkler-gold' | 'sparkler-rose' | 'glow-aqua' | 'glow-pink' | 'glow-lime' | 'popper' | 'horn' | 'fizz';
+export type RideKind = 'board' | 'scooter';
 
 export interface Look { skin: string; coat: string; hair: HairStyle; hairColor: string; scarf: string }
 
@@ -26,6 +27,9 @@ export interface PlayerState {
   speed: number;
   /** Index of the blanket spot they are lying on, if they are lying down. */
   rest?: number | null;
+  /** What they are riding, if anything, and how far they are leaning into the turn. */
+  ride?: RideKind | null;
+  tilt?: number;
   emote: Emote | null;
   emoteAt: number;
 }

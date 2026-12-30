@@ -5,7 +5,7 @@ import { BOUNDS, DECK, STAGE, type Solid } from '../world/park';
 
 /** Park extras: scenery that keeps the park from feeling empty. They have no names, and phase 2 can drop them. */
 type Job = 'watch' | 'dance' | 'stroll' | 'dj' | 'gaze';
-interface Extra { p: PlayerState; job: Job; to?: [number, number]; wait: number }
+interface Extra { p: PlayerState; job: Job; to?: [number, number]; wait: number; toast?: number; had?: PlayerState['held'] }
 const STOPS: [number, number][] = [[-40, 6], [-24, 5], [-9, 4.5], [7, 4.5], [34, 4.5], [42, 5], [2.4, 14], [-2.4, 24], [2.4, 34], [-2, 46], [22, 26.5], [38, 29.5], [-22, 24], [28, 42], [35, 41]];
 const MOVES: Emote[] = ['bhangra', 'step', 'kuthu', 'disco', 'thumka', 'hook', 'naagin', 'kaikotti'];
 const HAIR_COLORS = ['#2a1b15', '#1a1416', '#5b3422', '#8f5a30', '#3a2a2a'];
@@ -20,6 +20,9 @@ export class Extras {
     for (const i of [0, 1, 4, 7]) { const p = make('gaze', SPOTS[i].x, SPOTS[i].z, Math.PI); p.rest = i; p.hat = 'none'; }
     const dj = make('dj', DECK.x, STAGE.z, Math.PI / 2); dj.hat = 'none'; dj.floor = DECK.y;
   }
+  /** Glasses up, a moment apart, for anyone on their feet. */
+  toast(now: number) { for (const e of this.list) if (e.job !== 'gaze' && e.job !== 'dj' && e.toast == null) { e.toast = now + this.r() * 1.2; e.had = e.p.held; } }
+  calm() { for (const e of this.list) if (e.toast != null) { e.p.held = e.had!; e.toast = undefined; e.p.emote = null; e.wait = 0; } }
   update(dt: number, now: number, party: boolean, me: PlayerState, react: (id: string, emoji: string) => void) {
     const r = this.r;
     for (const e of this.list) {
@@ -27,6 +30,7 @@ export class Extras {
       if (r() < dt * (party ? 0.16 : e.job === 'gaze' ? 0.008 : 0.02)) react(p.id, REACTIONS[Math.floor(r() * REACTIONS.length)]);
       if (e.job === 'dj') { p.emote = 'step'; continue; }
       if (e.job === 'gaze') continue;
+      if (e.toast != null) { const t = now - e.toast; if (t > 11) { p.held = e.had!; e.toast = undefined; p.emote = null; if (e.job === 'dance') e.wait = 0; } else if (t > 0) { p.speed = 0; p.held = 'fizz'; if (p.emote !== 'toast') { p.emote = 'toast'; p.emoteAt = now; } if (now - p.emoteAt > 5.5) p.emoteAt = now; continue; } }
       if (e.job === 'watch') { if (party && !p.emote) { p.emote = r() > 0.5 ? 'cheer' : 'wave'; p.emoteAt = now - r(); } if (!party) p.emote = null; continue; }
       if (e.job === 'dance') { if (e.wait < 0) { p.emote = MOVES[Math.floor(r() * MOVES.length)]; e.wait = 9 + r() * 14; } continue; }
       if (party && Math.hypot(p.x - me.x, p.z - me.z) < 40) { p.speed = 0; p.heading += angle(Math.PI - p.heading) * Math.min(1, dt * 3); if (!p.emote) { p.emote = r() > 0.4 ? 'cheer' : 'step'; p.emoteAt = now - r(); } continue; }
