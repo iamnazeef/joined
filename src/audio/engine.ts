@@ -1,4 +1,5 @@
-import { makeBangs, type Bangs } from './bangs';
+import { ParkSounds } from './park';
+import { Samples } from './samples';
 import { TRACKS, type Track } from './tracks';
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
@@ -6,7 +7,7 @@ const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 /** A small synth and sequencer. Also the park's clock: lights and dancing follow `beat`. */
 export class AudioEngine {
   private ctx?: AudioContext; private master!: GainNode; private music!: GainNode; private duck!: GainNode; private fx!: GainNode; private echo!: DelayNode; private room!: ConvolverNode; private noise!: AudioBuffer;
-  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private bangs!: Bangs; private loudUntil = 0; private follow: (() => { beat: number; bpm: number } | null) = () => null;
+  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private valley!: ConvolverNode; private songIn!: GainNode; private ear!: AnalyserNode; private hearing = new Float32Array(1024); private parkOut!: GainNode; private parkVolume = 0.6; readonly samples = new Samples(); park?: ParkSounds; private follow: (() => { beat: number; bpm: number } | null) = () => null;
 
   /** Browsers only allow sound after a tap, so call this from one. */
   unlock() {
@@ -17,13 +18,18 @@ export class AudioEngine {
     // Music and effects are levelled separately, so a finale never turns to mush, then share one safety limiter.
     this.out = g(this.muted ? 0 : this.volume); this.out.connect(squeeze(-3, 20, 0.001, 0.12)).connect(x.destination);
     this.master = g(1); this.dip = g(1); this.master.connect(squeeze(-16, 5, 0.003, 0.25)).connect(this.dip).connect(this.out);
-    this.music = g(0.62); this.duck = g(1); this.fx = g(1.15); this.duck.connect(this.music).connect(this.master); this.fx.connect(squeeze(-11, 6, 0.004, 0.2)).connect(this.out); this.bangs = makeBangs(x);
+    this.music = g(0.62); this.duck = g(1); this.fx = g(1.15); this.duck.connect(this.music).connect(this.master); this.fx.connect(squeeze(-11, 6, 0.004, 0.2)).connect(this.out); 
+    // Thunder rolling back off the far bank and the towers: soft noise with three fainter returns in it.
+    const roll = x.createBuffer(2, x.sampleRate * 3.6, x.sampleRate); for (let c = 0; c < 2; c++) { const b = roll.getChannelData(c); let a = 0, e = 0; for (let i = 0; i < b.length; i++) { const t = i / x.sampleRate; a += (Math.random() * 2 - 1 - a) * 0.09; e += (a - e) * 0.16; let v = 0.35 * Math.exp(-t * 1.5); for (const [w, l] of [[0.42 + c * 0.03, 1], [0.86 + c * 0.05, 0.6], [1.5 - c * 0.06, 0.35]]) if (t > w) v += l * Math.min(1, (t - w) * 30) * Math.exp(-(t - w) * 5); b[i] = e * v; } }
+    this.valley = x.createConvolver(); this.valley.buffer = roll; this.valley.connect(g(0.75)).connect(this.fx);
+    this.songIn = g(0); this.ear = x.createAnalyser(); this.ear.fftSize = 1024; this.songIn.connect(this.ear); this.songIn.connect(this.master);
+    this.parkOut = g(this.parkVolume); this.parkOut.connect(this.out); this.park = new ParkSounds(x, this.samples, this.parkOut); void this.samples.decode(x);
     this.noise = x.createBuffer(1, x.sampleRate * 2, x.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = x.createBuffer(2, x.sampleRate * 2.4, x.sampleRate); for (let c = 0; c < 2; c++) { const b = ir.getChannelData(c); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * (1 - i / b.length) ** 3.2; }
     this.room = x.createConvolver(); this.room.buffer = ir; const wet = g(0.3); this.room.connect(wet).connect(this.master);
     this.echo = x.createDelay(1); this.echo.delayTime.value = 0.3; const fb = g(0.34), ew = g(0.4); this.echo.connect(fb).connect(this.echo); this.echo.connect(ew).connect(this.music); this.echo.connect(this.room);
     this.nextAt = x.currentTime + 0.08; this.zeroAt = this.nextAt; void x.resume();
-    setInterval(() => this.schedule(), 40);
+    setInterval(() => { this.schedule(); if (x.state === 'running') this.park!.schedule(); }, 40);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void x.resume(); });
   }
   set(trackId: string, playing: boolean) {
@@ -31,14 +37,17 @@ export class AudioEngine {
     if (this.ctx && (changed || start)) { this.nextAt = Math.max(this.ctx.currentTime + 0.08, this.nextAt); this.step = next.lead && next.lead[0][0] < 0 ? next.lead[0][0] : 0; this.zeroAt = this.nextAt - this.step * this.sixteenth; this.echo.delayTime.value = Math.min(0.9, this.sixteenth * 3); }
   }
   setVolume(v: number) { this.volume = v; this.apply(); }
+  setPark(v: number) { this.parkVolume = v; if (this.ctx) this.parkOut.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean) { this.muted = m; this.apply(); }
   private apply() { if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05); }
   private get sixteenth() { return 15 / this.track.bpm; }
   get tempo() { return this.follow()?.bpm ?? this.track.bpm; }
   /** Lets another source, such as a playlist song, set the pulse while it plays. */
   followBeat(fn: () => { beat: number; bpm: number } | null) { this.follow = fn; }
-  /** 'ambient' lets the park's effects mix with a video's sound on iPhones instead of cutting it off. */
-  shareWith(video: boolean) { const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (session) session.type = video ? 'ambient' : 'playback'; }
+  /** Sends a song player's sound through the same mixer as everything else. */
+  connectSong(el: HTMLMediaElement) { this.ctx!.createMediaElementSource(el).connect(this.songIn); }
+  fadeSong(to: number, seconds: number) { if (this.ctx) this.songIn.gain.setTargetAtTime(to * 0.8, this.ctx.currentTime, seconds); }
+  songLevel() { if (!this.ctx) return 0; this.ear.getFloatTimeDomainData(this.hearing); let s = 0; for (const v of this.hearing) s += v * v; return Math.sqrt(s / this.hearing.length); }
   get audible() { return this.playing && !!this.ctx && this.ctx.state === 'running'; }
   /** Beats since the track began. Keeps ticking without sound, so dancing always has a pulse. */
   get beat() { const f = this.follow(); return f ? Math.max(0, f.beat) : this.ctx && this.ctx.state === 'running' ? Math.max(0, (this.ctx.currentTime - this.zeroAt) / (this.sixteenth * 4)) : performance.now() / 1000 * this.track.bpm / 60; }
@@ -70,24 +79,23 @@ export class AudioEngine {
   private lead(n: number, at: number, len: number, w: OscillatorType) { const x = this.ctx!, g = x.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.13, at + 0.03); g.gain.setTargetAtTime(0.085, at + 0.05, 0.2); g.gain.setTargetAtTime(0.0001, at + len, 0.09); g.connect(this.music); g.connect(this.echo); const f = this.lp(w === 'sawtooth' ? 2000 : 4200, g); this.osc(w, hz(n), at, len + 0.5, f, 5); this.osc(w, hz(n), at, len + 0.5, f, -5); }
 
   private live() { return this.ctx?.state === 'running' && !document.hidden; }
-  private sample(pool: AudioBuffer[], at: number, level: number, x = 0, rate = 1, dull = 0) {
-    const c = this.ctx!, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = pool[Math.floor(Math.random() * pool.length)]; s.playbackRate.value = rate * (0.9 + Math.random() * 0.22); g.gain.value = level; p.pan.value = Math.max(-0.8, Math.min(0.8, x / 70));
-    let to: AudioNode = g; if (dull) to = this.lp(dull, g); s.connect(to); g.connect(p).connect(this.fx); s.start(at);
+  /** One recording, placed left or right, with `soft` as the highest pitch let through and `far` as its share of echo. */
+  private sample(kind: string, at: number, level: number, x = 0, rate = 1, soft = 5200, far = 0) {
+    const b = this.samples.pick(kind); if (!b) return; const c = this.ctx!, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * (0.93 + Math.random() * 0.14); g.gain.value = level; p.pan.value = Math.max(-0.7, Math.min(0.7, x / 80));
+    s.connect(this.lp(soft, g)); g.connect(p).connect(this.fx); if (far) { const w = c.createGain(); w.gain.value = far; g.connect(w).connect(this.valley); } s.start(at);
   }
-  /** True for a moment after each burst, so other sound can step back. */
-  get loud() { return !!this.ctx && this.ctx.currentTime < this.loudUntil; }
+  /** A shell going off. Sound takes a moment to arrive, and the river sends it back. */
   burstSound(kind: string, size: number, x: number, distance: number) {
-    if (!this.live()) return; const c = this.ctx!, at = Math.max(c.currentTime + Math.min(0.3, distance / 600), this.lastBoom + 0.05); if (at > c.currentTime + 0.7) return; this.lastBoom = at; const near = Math.min(1.15, 95 / Math.max(60, distance));
-    this.sample(this.bangs.booms, at, 1.4 * size * near, x, 1.12 - size * 0.14);
-    if (kind === 'crackle') { this.sample(this.bangs.crackles, at + 0.5, 1.15, x - 12); this.sample(this.bangs.crackles, at + 0.95, 0.95, x + 14, 1.15); }
-    else if (kind === 'willow') { this.sample(this.bangs.sizzles, at + 0.2, 0.7, x); this.sample(this.bangs.crackles, at + 1.5, 0.32, x, 1.2); }
-    else if (kind === 'mark') this.sample(this.bangs.sizzles, at + 0.1, 0.8, x); else if (Math.random() < 0.45) this.sample(this.bangs.crackles, at + 0.7, 0.3, x, 1.1);
-    this.loudUntil = at + 0.8; const d = this.dip.gain; d.cancelScheduledValues(at); d.setTargetAtTime(0.5, at, 0.02); d.setTargetAtTime(1, at + 0.45, 0.35);
+    if (!this.live()) return; const c = this.ctx!, at = Math.max(c.currentTime + Math.min(0.35, distance / 500), this.lastBoom + 0.08); if (at > c.currentTime + 0.8) return; this.lastBoom = at; const near = Math.min(1.1, 95 / Math.max(60, distance));
+    this.sample('boom', at, 1.25 * size * near, x, 1.02 - size * 0.12, 5000, 0.6); this.sample('deep', at, 0.75 * size * near, x * 0.5, 0.72, 260, 0.5);
+    if (kind === 'crackle') for (const [t, v] of [[0.45, 0.62], [0.95, 0.5], [1.6, 0.3]]) this.sample('crackle', at + t, v * near, x + (Math.random() - 0.5) * 40, 1, 4600, 0.25);
+    else if (kind === 'willow') this.sample('crackle', at + 1.2, 0.24 * near, x, 0.9, 3600, 0.3);
+    const d = this.dip.gain; d.cancelScheduledValues(at); d.setTargetAtTime(0.55, at, 0.02); d.setTargetAtTime(1, at + 0.45, 0.35);
   }
-  launchSound(x: number) { if (!this.live()) return; const at = this.ctx!.currentTime; this.sample(this.bangs.lifts, at, 0.38, x); if (Math.random() < 0.6) this.sample(this.bangs.whistles, at + 0.12, 0.2, x); }
-  /** A long bright hiss, for fountains and the bridge waterfall. */
-  hiss(seconds: number, level = 0.3) { if (!this.live()) return; const at = this.ctx!.currentTime; for (let t = 0; t < seconds; t += 1.1) this.sample(this.bangs.sizzles, at + t, level, Math.sin(t) * 40); }
+  /** The mortar on the barge: a dull thud, well under the burst. */
+  launchSound(x: number) { if (this.live()) this.sample('deep', this.ctx!.currentTime, 0.26, x, 1.15, 420, 0.2); }
   tick(final: boolean) { if (!this.live()) return; const at = this.ctx!.currentTime; this.osc('triangle', final ? 1046 : 523, at, 0.5, this.env(at, 0.3, 0.004, 0.45, this.fx)); this.osc('sine', final ? 523 : 262, at, 0.5, this.env(at, 0.3, 0.004, 0.4, this.room)); }
   pop(pitch = 1) { if (!this.live()) return; const at = this.ctx!.currentTime, o = this.osc('sine', 420 * pitch, at, 0.14, this.env(at, 0.16, 0.004, 0.13, this.fx)); o.frequency.exponentialRampToValueAtTime(860 * pitch, at + 0.09); }
-  crowd(seconds: number) { if (!this.live()) return; const x = this.ctx!, at = x.currentTime; for (const [f, v] of [[900, 0.2], [1500, 0.13], [2300, 0.07]]) { const s = x.createBufferSource(), q = x.createBiquadFilter(), g = x.createGain(), l = x.createOscillator(), lg = x.createGain(); s.buffer = this.noise; s.loop = true; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = 2.4; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(v, at + 0.5); g.gain.linearRampToValueAtTime(v * 0.5, at + seconds * 0.5); g.gain.linearRampToValueAtTime(0.0001, at + seconds); l.frequency.value = 3 + f / 700; lg.gain.value = f * 0.16; l.connect(lg).connect(q.frequency); s.connect(q).connect(g).connect(this.fx); g.connect(this.room); s.start(at); l.start(at); s.stop(at + seconds); l.stop(at + seconds); } }
+  /** The whole park cheering at midnight. */
+  cheer(seconds: number) { if (!this.live()) return; const x = this.ctx!; for (let t = 0, i = 0; t < seconds; t += 1.7, i++) { const b = this.samples.pick('cheer'); if (!b) return; const at = x.currentTime + t, s = x.createBufferSource(), g = x.createGain(), p = x.createStereoPanner(), v = 0.5 * (1 - t / seconds * 0.6); s.buffer = b; s.playbackRate.value = 0.93 + Math.random() * 0.12; p.pan.value = i % 2 ? 0.55 : -0.55; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + (t ? 1 : 0.35)); s.connect(g).connect(p).connect(this.parkOut); s.start(at); } }
 }

@@ -4,12 +4,11 @@ import { COATS, EMOTES, HAIRS, REACTIONS, SKINS, type Emote, type Look } from '.
 import type { KioskSpec } from '../events/types';
 import { TRACKS } from '../audio/tracks';
 import type { Songs } from '../audio/songs';
-import { readLinks } from '../core/playlist';
 import { icons } from './icons';
 
 export interface Actions {
   look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
-  kiosk(k: KioskSpec, option: string): void; interact(): void; mute(): boolean; volume(v: number): void; photo(): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; mute(): boolean; volume(v: number): void; parkVolume(v: number): void; photo(): void;
 }
 type Kid = Node | string | null | undefined | false;
 /** Tiny element builder. Text goes in as text, never as markup. */
@@ -24,7 +23,7 @@ export function clockText(s: number) { s = Math.max(0, Math.ceil(s)); const H = 
 export class UI {
   private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
   private hint = h('p', { id: 'hint', hidden: '' }); private news = h('p', { id: 'news', role: 'status', hidden: '' }); private big = h('div', { id: 'big', hidden: '' }, h('b')); private hud?: HTMLElement; private sheet?: HTMLElement; private sheetId = ''; private opener?: HTMLElement | null;
-  private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private vol = 0.8;
+  private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private vol = 0.8; private parkVol = 0.6; private number = h('div', { id: 'count', 'aria-hidden': 'true' }, h('b'));
   stick = h('div', { id: 'stick', 'aria-hidden': 'true' }, h('i'));
 
   constructor(private session: Session, private act: Actions, private songs: Songs) { songs.onChange = () => { if (this.sheetId === 'host') this.host(true); }; session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce') this.say(c.text, 6); }); }
@@ -58,7 +57,7 @@ export class UI {
     this.danceBtn = h('button', { class: 'round', id: 'dancebtn', icon: 'dance', 'aria-label': 'Dance and emotes', 'aria-expanded': false, onclick: () => this.trays('dances') });
     this.near.addEventListener('click', () => this.act.interact());
     this.hud = h('div', { id: 'hud' }, h('div', { id: 'clock', role: 'timer' }, this.clockBig, this.clockSmall), h('div', { id: 'tools' }, photo, mute, host), this.stick, h('div', { id: 'acts' }, h('button', { class: 'round', id: 'jump', icon: 'jump', 'aria-label': 'Jump', onclick: () => this.act.emote('jump') }), this.danceBtn, this.reactBtn), this.reacts, this.dances, this.near, this.hint, this.news);
-    this.root.append(this.hud, this.big);
+    this.root.append(this.hud, this.big, this.number, this.picker);
     this.tip(matchMedia('(pointer: coarse)').matches ? 'Left thumb walks. Drag anywhere else to look around.' : 'WASD or arrows to walk, drag to look, E at a stall, 1 to 8 to react.', 9);
   }
   private trays(open?: 'reacts' | 'dances') { for (const [n, t, b] of [['reacts', this.reacts, this.reactBtn], ['dances', this.dances, this.danceBtn]] as const) { const show = n === open && t.hidden; t.hidden = !show; b.setAttribute('aria-expanded', String(show)); } }
@@ -68,6 +67,8 @@ export class UI {
   setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.textContent = big; if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
   setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
   shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
+  /** The big numbers, for whoever is facing away from the wheel. */
+  count(n: string | null) { const b = this.number.firstElementChild!; this.number.classList.toggle('on', !!n); if (n && b.textContent !== n) { b.textContent = n; b.classList.remove('go'); void this.number.offsetWidth; b.classList.add('go'); } }
   quiet() { this.big.hidden = true; }
   /** Fade the controls out while the camera is telling the story. */
   dim(on: boolean) { if (!this.hud) return; this.hud.classList.toggle('dim', on); this.hud.inert = on; }
@@ -98,22 +99,25 @@ export class UI {
     // Best straight line through the taps: slope is the beat, start is where beat one falls.
     const mid = (n - 1) / 2, avg = this.taps.reduce((a, b) => a + b, 0) / n; let top = 0, low = 0; this.taps.forEach((t, i) => { top += (i - mid) * (t - avg); low += (i - mid) ** 2; }); const beat = top / low, bpm = 60 / beat; if (bpm > 50 && bpm < 220) this.session.dispatch({ type: 'songs', do: 'beat', key: song.key, bpm: Math.round(bpm * 10) / 10, offset: avg - mid * beat });
   }
+  // Lives outside the host desk, so a redraw while the phone's file list is open can't lose the choice.
+  private picker = h('input', { type: 'file', id: 'files', accept: '.mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*', multiple: '', hidden: '', onchange: () => void this.addFiles() });
+  private async addFiles() {
+    const files = [...this.picker.files ?? []]; this.picker.value = ''; if (!files.length) return; this.added = `Adding ${files.length} ${files.length === 1 ? 'song' : 'songs'}…`; this.host(true);
+    const r = await this.songs.add(files), say: string[] = []; if (r.added) say.push(`Added ${r.added} ${r.added === 1 ? 'song' : 'songs'}.`); if (r.refused) say.push(r.refused === 1 ? '1 file wasn’t a song.' : `${r.refused} files weren’t songs.`); if (r.added && !r.kept) say.push('This browser won’t store them, so add them again if you reload the page.'); this.added = say.join(' '); if (this.sheetId === 'host') this.host(true);
+  }
   private playlist() {
-    const { list, source } = this.session.state, go = this.session.dispatch.bind(this.session), on = source === 'songs' && !list.held, now = on ? list.songs.find(s => s.key === list.current) : undefined;
-    const links = h('textarea', { id: 'links', 'data-k': 'links', rows: 2, placeholder: 'Paste one or more YouTube links', 'aria-label': 'YouTube links', autocomplete: 'off', autocapitalize: 'off', spellcheck: false }); const old = document.getElementById('links') as HTMLTextAreaElement | null; if (old) links.value = old.value;
-    const add = (e: Event) => { e.preventDefault(); const { videos, lists, bad } = readLinks(links.value); if (!links.value.trim()) return; const say: string[] = []; if (videos.length) say.push(`Added ${videos.length} ${videos.length === 1 ? 'song' : 'songs'}.`); if (lists) say.push('Playlist links don’t work here. Paste the songs one by one.'); if (bad || !(videos.length || lists)) say.push(bad > 1 ? `${bad} links weren’t YouTube videos.` : videos.length ? '1 link wasn’t a YouTube video.' : 'That isn’t a YouTube video link.'); this.added = say.join(' '); links.blur(); if (videos.length) { links.value = ''; this.songs.prepare(); go({ type: 'songs', do: 'add', videos }); } else this.host(true); };
+    const { list, source } = this.session.state, go = this.session.dispatch.bind(this.session), on = source === 'songs' && !list.held, now = on ? list.songs.find(s => s.key === list.current) : undefined, beat = now && this.songs.beatOf(now);
     const icon = (k: string, name: 'up' | 'down' | 'close', label: string, off: boolean, fn: () => void) => { const b = h('button', { type: 'button', 'data-k': k, icon: name, 'aria-label': label, onclick: fn }); b.disabled = off; return b; };
-    const rows = list.songs.map((s, i) => { const name = s.title ?? `Song ${i + 1}`, playing = on && s.key === list.current; return h('li', { class: playing ? 'on' : '' },
-      h('button', { type: 'button', class: 'pickone', 'data-k': 'y-' + s.key, 'aria-label': `Play ${name}`, onclick: () => go({ type: 'songs', do: 'play', key: s.key }) }, h('img', { src: `https://i.ytimg.com/vi/${s.video}/default.jpg`, alt: '', width: 56, height: 42, loading: 'lazy' }), h('span', {}, h('b', {}, name), s.failed ? h('small', { class: 'bad' }, `Skipped. ${s.failed}`) : playing ? h('small', {}, list.playing ? 'Playing now' : 'Paused') : null)),
-      icon('u-' + s.key, 'up', `Move ${name} up`, i === 0, () => go({ type: 'songs', do: 'up', key: s.key })), icon('d-' + s.key, 'down', `Move ${name} down`, i === list.songs.length - 1, () => go({ type: 'songs', do: 'down', key: s.key })), icon('r-' + s.key, 'close', `Remove ${name}`, false, () => go({ type: 'songs', do: 'remove', key: s.key }))); });
-    const tap = h('button', { type: 'button', class: 'btn', 'data-k': 'tap', onpointerdown: () => this.tapBeat(), onclick: (e: Event) => { if ((e as MouseEvent).detail === 0) this.tapBeat(); } }, now?.beat ? `Tap the beat (${Math.round(now.beat.bpm)})` : 'Tap the beat');
-    return h('section', { id: 'playlist' }, h('h3', {}, 'YouTube playlist'),
-      this.songs.status === 'blocked' && h('p', { class: 'warn' }, 'YouTube can’t play on this page. Try it on the live website. Your list is saved on this device.'),
-      h('form', { class: 'field', onsubmit: add }, links, h('button', { class: 'btn', 'data-k': 'addlinks' }, 'Add')), this.added && h('p', { class: 'said', role: 'status' }, this.added),
-      list.songs.length > 0 && h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn main', 'data-k': 'yplay', onclick: () => go(on && list.playing ? { type: 'songs', do: 'pause', position: this.songs.time } : { type: 'songs', do: 'resume' }) }, on && list.playing ? 'Pause' : 'Play'), now && h('button', { type: 'button', class: 'btn', 'data-k': 'yskip', onclick: () => go({ type: 'songs', do: 'skip' }) }, 'Skip'), now && tap),
-      now && h('p', { class: 'said' }, 'Tap along four times or more, and the lights and dancers follow the song.'),
+    const rows = list.songs.map((s, i) => { const playing = on && s.key === list.current; return h('li', { class: playing ? 'on' : '' },
+      h('button', { type: 'button', class: 'pickone', 'data-k': 'y-' + s.key, 'aria-label': `Play ${s.title}`, onclick: () => go({ type: 'songs', do: 'play', key: s.key }) }, h('span', {}, h('b', {}, s.title), s.failed ? h('small', { class: 'bad' }, `Skipped. ${s.failed}`) : playing ? h('small', {}, list.playing ? 'Playing now' : 'Paused') : null)),
+      icon('u-' + s.key, 'up', `Move ${s.title} up`, i === 0, () => go({ type: 'songs', do: 'up', key: s.key })), icon('d-' + s.key, 'down', `Move ${s.title} down`, i === list.songs.length - 1, () => go({ type: 'songs', do: 'down', key: s.key })), icon('r-' + s.key, 'close', `Remove ${s.title}`, false, () => this.songs.remove(s.key))); });
+    const tap = h('button', { type: 'button', class: 'btn', 'data-k': 'tap', onpointerdown: () => this.tapBeat(), onclick: (e: Event) => { if ((e as MouseEvent).detail === 0) this.tapBeat(); } }, 'Tap the beat');
+    return h('section', { id: 'playlist' }, h('h3', {}, 'Your songs'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: list.songs.length ? 'btn' : 'btn main', 'data-k': 'addsongs', onclick: () => this.picker.click() }, list.songs.length ? 'Add more' : 'Add MP3 files'), list.songs.length > 0 && h('button', { type: 'button', class: 'btn main', 'data-k': 'yplay', onclick: () => go(on && list.playing ? { type: 'songs', do: 'pause', position: this.songs.time } : { type: 'songs', do: 'resume' }) }, on && list.playing ? 'Pause' : 'Play'), now && h('button', { type: 'button', class: 'btn', 'data-k': 'yskip', onclick: () => go({ type: 'songs', do: 'skip' }) }, 'Skip')),
+      h('p', { class: 'said', role: 'status' }, this.added || (list.songs.length ? '' : 'Pick several at once and they play one after another. The files stay on this device.')),
       list.held && h('p', { class: 'said' }, 'On hold for midnight. It carries on after the fireworks.'),
-      list.songs.length > 0 && h('ol', { class: 'queue' }, ...rows));
+      list.songs.length > 0 && h('ol', { class: 'queue' }, ...rows),
+      now && h('div', { class: 'beat' }, h('p', { class: 'said' }, !beat ? 'Listening for the beat…' : beat.sure ? `Lights and dancers follow the song, at ${Math.round(beat.bpm)} beats a minute. If they look off, tap along four times or more.` : 'This song has no steady beat to follow. Tap along four times or more to set one.'), tap));
   }
 
   host(again = false) {
@@ -132,6 +136,7 @@ export class UI {
       this.playlist(),
       h('section', {}, h('h3', {}, 'Park music'), h('div', { class: 'songs' }, ...s.event.setList.map(id => { const t = TRACKS.find(x => x.id === id)!, on = st.track === id && st.playing; return h('button', { 'data-k': 't-' + id, 'aria-pressed': on, onclick: () => go({ type: 'music', track: id, playing: !on }) }, h('span', { class: on ? 'on' : '', icon: on ? 'pause' : 'play' }), h('span', {}, h('b', {}, t.title), h('small', {}, t.note))); })),
         h('label', { class: 'line', for: 'vol' }, 'Volume', h('input', { type: 'range', id: 'vol', 'data-k': 'vol', min: 0, max: 100, value: Math.round(this.vol * 100), oninput: (e: Event) => this.act.volume(this.vol = Number((e.target as HTMLInputElement).value) / 100) }))),
+      h('section', {}, h('h3', {}, 'Park sounds'), h('label', { class: 'line', for: 'pvol' }, 'People, water and footsteps', h('input', { type: 'range', id: 'pvol', 'data-k': 'pvol', min: 0, max: 100, value: Math.round(this.parkVol * 100), oninput: (e: Event) => this.act.parkVolume(this.parkVol = Number((e.target as HTMLInputElement).value) / 100) }))),
       h('section', {}, h('h3', {}, 'City lights'), h('div', { class: 'row' }, ...modes.map(([m, l]) => chip('l-' + m, l, st.lightMode === m, () => go({ type: 'lights', mode: m })))),
         h('div', { class: 'row' }, ...s.event.palettes.map(p => h('button', { class: 'chip pal', 'data-k': 'p-' + p.id, 'aria-pressed': st.palette === p.id, onclick: () => go({ type: 'lights', palette: p.id }) }, h('i', {}, ...p.colors.map(c => h('s', { style: `background:${c}` }))), p.label)))),
       h('section', {}, h('h3', {}, 'Announcement'), h('form', { class: 'field', onsubmit: (e: Event) => { e.preventDefault(); const v = msg.value.trim(); if (v) { msg.value = ''; msg.blur(); go({ type: 'announce', text: v }); } } }, msg, h('button', { class: 'btn' }, 'Show')), toggle('ex', 'Fill the park with scenery people', st.extras, () => go({ type: 'extras', on: !st.extras }))));

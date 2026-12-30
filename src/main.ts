@@ -21,6 +21,7 @@ import { Confetti, Overhead } from './show/extras';
 import { Wishes } from './show/wishes';
 import { AudioEngine } from './audio/engine';
 import { Songs } from './audio/songs';
+import { SongStore } from './audio/store';
 import type { Song } from './core/playlist';
 import { UI, clockText } from './ui/ui';
 import type { KioskSpec } from './events/types';
@@ -38,8 +39,8 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 1.1, 2000);
   scene.fog = new THREE.Fog('#040b12', 45, 150);
 
-  const session = new Session(theme, new LoopbackTransport(), loadSongs()), audio = new AudioEngine(), songs = new Songs(session, document.getElementById('song')!);
-  audio.followBeat(() => { const s = songs.song; if (!s) return null; const bpm = s.beat?.bpm ?? 116; return { bpm, beat: (songs.time - (s.beat?.offset ?? 0)) * bpm / 60 + 64 }; });
+  const store = new SongStore(), session = new Session(theme, new LoopbackTransport(), await loadSongs(store)), audio = new AudioEngine(), songs = new Songs(session, audio, store);
+  audio.followBeat(() => songs.beat); void audio.samples.fetch();
 
   // The place
   const city = buildCity(theme.sky.low), bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
@@ -59,7 +60,7 @@ async function start() {
 
   const actions = {
     look(l: Look) { me.look = { ...l }; save({ name: load().name, look: me.look }); },
-    join(name: string) { me.name = name; save({ name, look: me.look }); audio.unlock(); audio.set(session.state.track, session.state.playing); joined = true; controls.enabled = true; controls.pitch = homePitch(); me.x = 0; me.z = 44; me.heading = Math.PI; view.set(0, 3, 54); overhead.setName('me', name); ui.enter(); resize(); canvas.focus({ preventScroll: true }); },
+    join(name: string) { me.name = name; save({ name, look: me.look }); audio.unlock(); songs.unlock(); audio.set(session.state.track, session.state.playing); joined = true; controls.enabled = true; controls.pitch = homePitch(); me.x = 0; me.z = 44; me.heading = Math.PI; view.set(0, 3, 54); overhead.setName('me', name); ui.enter(); resize(); canvas.focus({ preventScroll: true }); },
     react(emoji: string) { overhead.react('me', emoji, clock); audio.pop(0.9 + Math.random() * 0.4); },
     emote(e: Emote) { if (e === 'jump' && me.emote === 'jump') return; if (me.emote === e && LOOPING.has(e)) { me.emote = null; return; } me.emote = e; me.emoteAt = clock; },
     kiosk(k: KioskSpec, option: string) {
@@ -72,24 +73,25 @@ async function start() {
       audio.pop(1.2);
     },
     interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near) ui.kiosk(near); },
-    mute() { muted = !muted; audio.setMuted(muted); songs.setMuted(muted); return muted; },
-    volume(v: number) { audio.setVolume(v); songs.setVolume(v); },
+    mute() { muted = !muted; audio.setMuted(muted); return muted; },
+    volume(v: number) { audio.setVolume(v); },
+    parkVolume(v: number) { audio.setPark(v); },
     photo() { render(); ui.photo(canvas.toDataURL('image/jpeg', 0.9)); },
   };
   let muted = false;
-  const ui = new UI(session, actions, songs);
+  const ui = new UI(session, actions, songs); songs.onNeedTap = () => ui.tip('Tap anywhere to start the music.', 8);
   const homePitch = () => innerHeight > innerWidth ? 0.16 : 0.06;
   const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, escape: () => ui.close() }, homePitch());
 
   // Host commands
-  works.onBurst = (kind, size, x, d) => audio.burstSound(kind, size, x, d); works.onLaunch = x => audio.launchSound(x); works.onHiss = (s, l) => audio.hiss(s, l);
+  works.onBurst = (kind, size, x, d) => audio.burstSound(kind, size, x, d); works.onLaunch = x => audio.launchSound(x);
   let heard = { track: session.state.track, playing: session.state.playing };
   session.subscribe((c, s) => {
     if (c.type === 'power') { if (c.instant) show.uLit.value = 20; else if (c.on) { const b = audio.beat; show.uLit.value = Math.min(show.uLit.value, b - Math.ceil(b + 0.1)); } else show.uLit.value = Math.min(show.uLit.value, 8); }
-    if (c.type === 'music' || c.type === 'songs') { if (s.track !== heard.track || s.playing !== heard.playing) { heard = { track: s.track, playing: s.playing }; if (joined) audio.set(s.track, s.playing); } audio.shareWith(s.source === 'songs' && !s.list.held); }
+    if (c.type === 'music' || c.type === 'songs') { if (s.track !== heard.track || s.playing !== heard.playing) { heard = { track: s.track, playing: s.playing }; if (joined) audio.set(s.track, s.playing); } }
     if (c.type === 'songs') saveSongs(s.list.songs);
     if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
-    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.crowd(9); }
+    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.cheer(11); }
     if (c.type === 'cinematic' && joined && !calm && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
     if (c.type === 'confetti') confetti.fire(new THREE.Vector3(me.x, 0, me.z));
     if (c.type === 'extras') for (const e of extras.list) if (!s.extras) { people.delete(e.p.id); crowd.anchors.delete(e.p.id); }
@@ -106,9 +108,11 @@ async function start() {
     if (!session.state.power && (t < -12 || t > 4)) session.dispatch({ type: 'power', on: true, instant: true });
     if (session.state.list.held && (t < -12 || t > theme.finaleLength)) session.dispatch({ type: 'songs', do: 'release' });
     if (t >= -10 && t < 0) wheel.face.show(String(Math.ceil(-t)), 1 - (-t % 1 || 1)); else wheel.face.show(null);
+    // The wheel carries the countdown. Anyone who can't see it gets the number on screen instead.
+    ui.count(joined && t >= -10 && t < 0 && away ? String(Math.ceil(-t)) : null);
     if (t < 0) {
       const left = Math.ceil(-t), text = clockText(-t), small = session.state.rehearsalAt ? 'Rehearsing midnight' : `until midnight in ${label}`; if (joined) ui.setClock(text, small); screen.draw(session.state.rehearsalAt ? 'Rehearsal' : `Midnight in ${label}`, text, '#08303c', '#fff3df');
-      if (left <= 10 && left !== lastTick) { if (joined && calm) ui.shout(String(left)); audio.tick(left <= 3); } lastTick = left;
+      if (left <= 10 && left !== lastTick) { audio.tick(left <= 3); } lastTick = left;
     } else {
       if (lastClock < 0 && t < 5 && joined) ui.shout(theme.celebration, true, 6.5); if (joined) ui.setClock(theme.mark, session.state.rehearsalAt ? 'Rehearsal' : `It’s midnight in ${label}`.replace('It’s midnight', t > theme.finaleLength ? 'The new year is here' : 'It’s midnight'));
       screen.draw(theme.celebration, theme.mark, '#ffc56b', '#3a1205'); if (t > theme.finaleLength + 10) { if (session.state.rehearsalAt) session.dispatch({ type: 'endRehearsal' }); else { const next = theme.moments.find(m => Date.parse(m.at) > Date.now()); if (next && t > 600) session.dispatch({ type: 'moment', id: next.id }); } }
@@ -117,7 +121,7 @@ async function start() {
   }
 
   // Camera
-  const cinema = new Cinematic(); let baseFov = 54, dimmed = false, zoom = 0;
+  const cinema = new Cinematic(); let baseFov = 54, dimmed = false, zoom = 0, away = false, lead = false; const spot = new THREE.Vector3();
   const view = new THREE.Vector3(3, 1.6, 18), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3();
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = baseFov = w / h < 0.75 ? 68 : w / h < 1.2 ? 62 : 54; if (joined || w >= 760) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, Math.round(h * 0.25), w, h); camera.updateProjectionMatrix(); controls.homePitch = homePitch(); }
   addEventListener('resize', resize); resize();
@@ -127,8 +131,10 @@ async function start() {
     if (clock < homeUntil && clock - 1 > homeUntil - 5) controls.pitch += (homePitch() + 0.12 - controls.pitch) * Math.min(1, dt * 1.2);
     // Lights out: turn towards the wheel and close in, unless they are steering for themselves.
     const t = session.clock, count = !calm && t > -10.2 && t < 0, own = clock - controls.lastLook < 12 && clock - controls.lastLook < t + 11;
-    if (count && !own && !ui.busy) { const k = Math.min(1, dt * 2.2), aim = Math.atan2(camera.position.x - WHEEL.x, camera.position.z - WHEEL.z), up = Math.atan2(WHEEL.y - camera.position.y, camera.position.distanceTo(WHEEL)); controls.yaw += angle(aim - controls.yaw) * k; controls.pitch += (up - controls.pitch) * k; }
-    zoom += ((count && !own && !ui.busy ? 1 : 0) - zoom) * Math.min(1, dt * (count ? 0.9 : 2.5));
+    // Someone facing the other way is left alone: they get the big numbers instead.
+    if (!count) lead = Math.abs(angle(controls.yaw - Math.atan2(camera.position.x - WHEEL.x, camera.position.z - WHEEL.z))) < 1.1;
+    const turn = count && lead && !own && !ui.busy; if (turn) { const k = Math.min(1, dt * 2.2), aim = Math.atan2(camera.position.x - WHEEL.x, camera.position.z - WHEEL.z), up = Math.atan2(WHEEL.y - camera.position.y, camera.position.distanceTo(WHEEL)); controls.yaw += angle(aim - controls.yaw) * k; controls.pitch += (up - controls.pitch) * k; }
+    zoom += ((turn ? 1 : 0) - zoom) * Math.min(1, dt * (count ? 0.9 : 2.5));
     const d = 7.4 * controls.zoom, cp = Math.cos(controls.pitch); dir.set(-Math.sin(controls.yaw) * cp, Math.sin(controls.pitch), -Math.cos(controls.yaw) * cp);
     eye.set(me.x, 2.75 + 0.35 * controls.zoom, me.z); let back = d; // step in front of anything that would block the view
     for (const o of park.solids) { const ox = me.x - o.x, oz = me.z - o.z, along = (ox * dir.x + oz * dir.z) / cp, off = Math.abs(ox * dir.z - oz * dir.x) / cp; if (along > 1 && along < d + o.r && off < Math.min(o.r, 1.6) + 0.35) back = Math.min(back, Math.max(2.4, along - o.r - 0.3)); }
@@ -137,6 +143,7 @@ async function start() {
     if (cinema.aloft(clock)) { controls.yaw = 0; controls.pitch = homePitch() + 0.08; } // come back facing the show
     if (cinema.flying && Math.hypot(controls.x, controls.y) > 0.08) cinema.release(clock, 0.8);
     cinema.apply(camera, clock, controls.yaw, controls.pitch, baseFov - zoom * (camera.aspect < 0.75 ? 24 : 16));
+    camera.updateMatrixWorld(); spot.copy(WHEEL).project(camera); const edge = away ? 0.78 : 0.95; away = spot.z > 1 || Math.abs(spot.x) > edge || Math.abs(spot.y) > edge;
     if (dimmed && !cinema.flying) ui.dim(dimmed = false);
   }
 
@@ -161,7 +168,7 @@ async function start() {
     if (s.power) { if (show.uLit.value < 20) show.uLit.value = show.uLit.value > 12 ? 20 : show.uLit.value + dt * audio.tempo / 60; } else show.uLit.value = Math.max(-1, show.uLit.value - dt * 7);
     show.uCity.value = Math.max(0, Math.min(1, show.uLit.value / 7)); show.uPark.value += ((show.uLit.value > 3 ? 1 : 0.32) - show.uPark.value) * Math.min(1, dt * 3);
     const dusk = 0.42 + 0.58 * show.uPark.value; sky.intensity = 1.6 * dusk; soft.intensity = 1.15 * dusk; cityGlow.intensity = 0.15 + 1.25 * show.uCity.value; flash.lerp(works.flash, Math.min(1, dt * 7));  show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(flash);
-    uLevel.value += ((s.playing || s.list.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
+    uLevel.value += ((s.playing ? 1 : s.list.playing ? 0.3 + 0.7 * songs.level(dt) : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
   }
 
   const tint = new THREE.Color();
@@ -171,11 +178,15 @@ async function start() {
     for (let i = 0; i < 4; i++) works.spark(hand.x, hand.y, hand.z, (Math.random() - 0.5) * 5, (Math.random() - 0.3) * 5, (Math.random() - 0.5) * 5, tint, { life: 0.45, drag: 4, g: 5, size: 0.05, twinkle: 0.6 });
   }
 
+  /** Chatter follows how many people are about, builds towards midnight, and the river is louder by the rail. */
+  function parkSounds(dt: number) {
+    const t = session.clock, rise = t > -30 && t < 0 ? 1 + (t + 30) / 50 : clock < partyUntil ? 1.7 : 1;
+    audio.park?.mix(session.state.extras ? rise : 0, Math.max(0, Math.min(1, 1 - (me.z - BOUNDS.zMin) / 26))); audio.park?.walk(dt, me, controls.yaw, people.values());
+  }
   function render() { renderer.render(scene, camera); }
   let slow = 0, frames = 0;
   function tick(dt: number) {
-    songs.duck(audio.loud);
-    clock += dt; if (joined) walk(dt); director(); lights(dt);
+    clock += dt; if (joined) { walk(dt); parkSounds(dt); } director(); lights(dt);
     const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
     if (session.state.autoShow && !party && session.clock < -18 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
     crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); bridge.update(clock); boats.update(clock); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
@@ -192,8 +203,9 @@ async function start() {
   requestAnimationFrame(t => { last = t; loop(t); });
 }
 function load(): { name: string; look?: Look } { try { return { name: '', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { name: '' }; } }
-const SONGS = 'park-songs';
-function loadSongs(): Song[] { try { const v = JSON.parse(localStorage.getItem(SONGS) ?? '[]'); return Array.isArray(v) ? v.filter(s => typeof s?.key === 'string' && /^[\w-]{11}$/.test(s?.video)).slice(0, 100) : []; } catch { return []; } }
+const SONGS = 'park-playlist';
+/** The list from last time, less any song whose file the browser has since cleared away. */
+async function loadSongs(store: SongStore): Promise<Song[]> { try { const v = JSON.parse(localStorage.getItem(SONGS) ?? '[]') as Song[]; if (!Array.isArray(v) || !v.length) return []; const have = await store.keys(); return v.filter(s => typeof s?.title === 'string' && (!have || have.has(s.key))); } catch { return []; } }
 function saveSongs(songs: Song[]) { try { localStorage.setItem(SONGS, JSON.stringify(songs)); } catch { /* private mode */ } }
 function save(v: { name: string; look: Look }) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } }
 

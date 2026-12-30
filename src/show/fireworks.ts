@@ -38,7 +38,6 @@ export class Fireworks {
   readonly flash = new THREE.Color(0, 0, 0);
   onBurst: (kind: ShellKind, size: number, x: number, distance: number) => void = () => {};
   onLaunch: (x: number) => void = () => {};
-  onHiss: (seconds: number, level: number) => void = () => {};
   private now = 0; private head = 0; private dirty: [number, number][] = [];
   private queue: { at: number; run: () => void }[] = [];
   private attr: Record<'position' | 'vel' | 'col' | 'life' | 'look', THREE.BufferAttribute>;
@@ -89,11 +88,11 @@ export class Fireworks {
 
   /** Sparks pouring from the bridge deck. */
   waterfall(point: (u: number, out: THREE.Vector3) => THREE.Vector3, seconds: number) {
-    this.onHiss(seconds, 0.34); const p = new THREE.Vector3(), gold = new THREE.Color('#ffd690');
+    const p = new THREE.Vector3(), gold = new THREE.Color('#ffd690');
     for (let t = 0; t < seconds; t += 0.07) this.after(t, () => { for (let i = 0; i < 22 * this.density; i++) { point(Math.random(), p); this.spark(p.x, p.y, p.z, between(-0.6, 0.6), between(-3, 0), between(0, 1), gold, { life: 1.35, drag: 0.5, g: 11, size: 1.25, twinkle: 0.5 }); } });
   }
   fountain(x: number, z: number, color: string, seconds: number) {
-    this.onHiss(seconds, 0.16); const c = new THREE.Color(color); for (let t = 0; t < seconds; t += 0.05) this.after(t, () => { for (let i = 0; i < 7 * this.density; i++) { const a = Math.random() * 6.283, s = between(0, 5); this.spark(x, 0, z, Math.cos(a) * s, between(24, 34), Math.sin(a) * s, c, { life: 2.1, drag: 0.7, g: 15, size: 1.5, twinkle: 0.4 }); } });
+    const c = new THREE.Color(color); for (let t = 0; t < seconds; t += 0.05) this.after(t, () => { for (let i = 0; i < 7 * this.density; i++) { const a = Math.random() * 6.283, s = between(0, 5); this.spark(x, 0, z, Math.cos(a) * s, between(24, 34), Math.sin(a) * s, c, { life: 2.1, drag: 0.7, g: 15, size: 1.5, twinkle: 0.4 }); } });
   }
 
   /** The midnight show: four movements, about eighty seconds. */

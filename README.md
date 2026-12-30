@@ -13,7 +13,7 @@ npm run dev
 
 `npm run build` type-checks and writes the site to `dist/`. Vercel detects Vite and needs no extra settings: import the repository and deploy.
 
-`npm run build:preview` packs the whole site into one HTML file, `dist-preview/index.html`. YouTube needs a real web address, so the playlist may not play from that file.
+`npm run build:preview` packs the whole site into one HTML file, `dist-preview/index.html`.
 
 ## What works now (phase 1)
 
@@ -23,14 +23,14 @@ npm run dev
 - Eight reactions that pop up over your head, six emotes and dances, and a jump.
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.
-- YouTube playlist: the host pastes video links and they play one by one in YouTube's own player. Videos that can't be embedded are skipped with a reason. Tapping the beat sets the tempo for lights and dancing. A song pauses 10 seconds before midnight and resumes after the show. The list is part of the shared event state and is saved on the device.
-- Fireworks with launch, burst, echo and crackle sounds, all generated in the browser.
+- Your songs: the host picks MP3 files from their own device and they play one by one, with reorder, skip, pause and remove. The files stay in that browser's storage and are never uploaded. The app finds the beat of each song (`src/audio/beats.ts`), and the lights and dancers follow it. A song pauses 10 seconds before midnight and resumes after the show.
+- Recorded fireworks, a cheering crowd at midnight, and a park background of people talking, water, wind and footsteps with its own volume. Every recording is CC0: see `src/audio/samples/SOURCES.md`.
 
 Everyone else in the park is scenery. They have no names and can be switched off from the host desk.
 
 ## The midnight sequence
 
-It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10 the city goes dark and the giant wheel counts down. At zero the fireworks go up and the camera rises over the park for 8 seconds. From 2.4 seconds the lights come back block by block on the beat, ending with the wheel and the bridge. Moving or tapping gives the camera back early. With reduced motion turned on, the camera stays put and the numbers show on screen instead. **Rehearse midnight** on the host desk plays all of it.
+It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10 the city goes dark and the giant wheel counts down. At zero the fireworks go up and the camera rises over the park for 8 seconds. From 2.4 seconds the lights come back block by block on the beat, ending with the wheel and the bridge. Moving or tapping gives the camera back early. Anyone who can't see the wheel, because they face away from the city, gets the numbers on screen instead. With reduced motion turned on, the camera stays put. **Rehearse midnight** on the host desk plays all of it.
 
 ## How it is laid out
 
@@ -41,11 +41,13 @@ It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10
 | `src/world` | Sky, river, city, bridge, wheel, park |
 | `src/people` | Drawing people, and the scenery crowd |
 | `src/show` | Fireworks, the midnight camera move, confetti, wishes, reactions |
-| `src/audio` | Tracks as data, the synth that plays them, firework sounds, and the YouTube player |
+| `src/audio` | Tracks as data, the synth that plays them, recorded sounds, and the player for the host's songs |
 | `src/ui` | Join screen, buttons, host desk |
 
 ## Next phases
 
 **Phase 2, many people at once.** Every host control is a `HostCommand` sent through a `Transport` (`src/core/session.ts`). Today that is a loopback. Replace it with one that talks to a server, send each visitor's `PlayerState` (`src/core/player.ts`) the same way, and add the arrivals to the `people` map in `src/main.ts`. The crowd is drawn with instancing, up to 72 people (`CAP` in `src/people/crowd.ts`). Host permission also has to be checked on that server: for now every visitor sees the host desk.
+
+The host's song files also need uploading somewhere guests can stream them from: shared state holds only each song's key and title.
 
 **Phase 3, more events and themes.** Add a file beside `src/events/newYear.ts` that fits the `EventTheme` type, and choose between them where `src/main.ts` sets `theme`.
