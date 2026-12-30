@@ -67,6 +67,10 @@ export class UI {
   setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
   shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
   quiet() { this.big.hidden = true; }
+  /** Fade the controls out while the camera is telling the story. */
+  dim(on: boolean) { if (!this.hud) return; this.hud.classList.toggle('dim', on); this.hud.inert = on; }
+  /** Someone is part-way through writing, so leave their screen alone. */
+  get typing() { const a = document.activeElement; return a instanceof HTMLInputElement && a.type === 'text' && !!a.value; }
   get busy() { return !!this.sheet; }
 
   close() { if (!this.sheet) return; this.sheet.remove(); this.sheet = undefined; this.sheetId = ''; document.getElementById('hostbtn')?.setAttribute('aria-expanded', 'false'); this.opener?.focus({ preventScroll: true }); }
@@ -79,7 +83,7 @@ export class UI {
   kiosk(k: KioskSpec) {
     if (k.action === 'wish') {
       const input = h('input', { type: 'text', id: 'wish', maxlength: 60, placeholder: 'My wish is…', 'aria-label': 'Your wish', autocomplete: 'off' });
-      this.open('kiosk', k.name, k.line, h('form', { onsubmit: (e: Event) => { e.preventDefault(); const v = input.value.trim(); if (!v) { input.focus(); return; } input.blur(); this.close(); this.act.kiosk(k, v); } }, h('div', { class: 'field' }, input, h('button', { class: 'btn main' }, 'Release')))); return;
+      this.open('kiosk', k.name, k.line, h('form', { onsubmit: (e: Event) => { e.preventDefault(); const v = input.value.trim(); if (!v) { input.focus(); return; } input.blur(); this.close(); this.act.kiosk(k, v); } }, h('div', { class: 'field' }, input, h('button', { class: 'btn main' }, 'Pin it up')))); return;
     }
     this.open('kiosk', k.name, k.line, h('div', { class: 'row' }, ...k.options.map(o => h('button', { class: 'btn', onclick: () => { this.act.kiosk(k, o.id); if (k.action !== 'rocket') this.close(); } }, o.label))));
   }

@@ -29,7 +29,7 @@ export function buildPark(theme: EventTheme) {
   for (const [x, z] of lamps) {
     lit.add(new THREE.CylinderGeometry(0.07, 0.12, 4.2, 8), dark, { p: [x, 2.1, z] }); lit.add(new THREE.CylinderGeometry(0.22, 0.28, 0.4, 8), dark, { p: [x, 0.2, z] });
     bright.add(new THREE.SphereGeometry(0.27, 12, 8), '#ffe3b3', { p: [x, 4.4, z] }); lit.add(new THREE.ConeGeometry(0.36, 0.22, 8), dark, { p: [x, 4.75, z] });
-    bulbs.add([x, 4.4, z], '#ffb45e', 3.4); solids.push({ x, z, r: 0.35 });
+    bulbs.add([x, 4.4, z], '#ffc287', 2.3); solids.push({ x, z, r: 0.35 });
   }
 
   // Embankment: paving edge, railing.
@@ -60,6 +60,7 @@ export function buildPark(theme: EventTheme) {
 
   // Kiosks: striped awnings, a lit counter, and a giant version of what they sell on the roof.
   theme.kiosks.forEach(k => {
+    if (k.action === 'wish') { for (const u of [-2, -0.7, 0.7, 2]) solids.push({ x: k.x + Math.cos(0.95) * u, z: k.z - Math.sin(0.95) * u, r: 0.75 }); return; } // the wishing wall draws itself, see show/wishes.ts
     const face = k.x < 0 ? 0.95 : -0.95;
     const back = new THREE.Group();
     lit.group({ p: [k.x, 0, k.z], r: [0, face, 0] }, () => {
@@ -102,8 +103,9 @@ export function buildPark(theme: EventTheme) {
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, 45); group.add(ground);
 
   const lambert = new THREE.MeshLambertMaterial({ vertexColors: true });
-  group.add(lit.mesh(lambert), bright.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })), bulbs.build(glowTexture()), grass(lambert, solids));
-  return { group, solids };
+  const lampPaint = new THREE.MeshBasicMaterial({ vertexColors: true });
+  group.add(lit.mesh(lambert), bright.mesh(lampPaint), bulbs.build(glowTexture()), grass(lambert, solids));
+  return { group, solids, update() { lampPaint.color.setScalar(show.uPark.value); } };
 }
 
 function topper(k: Kit, kind: string) {
@@ -113,7 +115,6 @@ function topper(k: Kit, kind: string) {
     if (kind === 'hat') { k.add(new THREE.ConeGeometry(0.55, 1.3, 18), '#e5533d', { p: [0, 0.5, 0], r: [0, 0, 0.12] }); k.add(new THREE.SphereGeometry(0.17, 10, 8), '#ffe3a0', { p: [-0.08, 1.2, 0] }); k.add(new THREE.TorusGeometry(0.42, 0.06, 6, 18), '#ffe3a0', { p: [0, 0.2, 0], r: [Math.PI / 2, 0.12, 0] }); }
     if (kind === 'glow') ['#5df0dc', '#ff6fb0', '#c5f25a'].forEach((c, i) => k.add(new THREE.CapsuleGeometry(0.11, 1.1, 4, 10), c, { p: [(i - 1) * 0.42, 0.5, 0], r: [0, 0, (1 - i) * 0.35] }));
     if (kind === 'rocket') { k.add(new THREE.CylinderGeometry(0.26, 0.26, 0.95, 14), '#fff1dc', { p: [0, 0.6, 0], r: [0, 0, 0.2] }); k.add(new THREE.ConeGeometry(0.34, 0.5, 14), '#e5533d', { p: [-0.15, 1.3, 0], r: [0, 0, 0.2] }); k.box(0.06, 1.2, 0.06, '#8a5a3c', { p: [0.34, 0.2, 0], r: [0, 0, 0.2] }); }
-    if (kind === 'wish') { k.add(new THREE.CylinderGeometry(0.42, 0.3, 0.9, 12), '#ffb45e', { p: [0, 0.5, 0] }); k.add(new THREE.CylinderGeometry(0.33, 0.42, 0.15, 12), '#e06a3a', { p: [0, 1, 0] }); }
   });
 }
 
@@ -148,12 +149,12 @@ function buildStage(lit: Kit, bright: Kit, bulbs: Bulbs) {
     vec2 q=vUv*vec2(32.,18.), g=floor(q), f=fract(q)-.5; float x=abs(g.x-15.5)/16.;
     float hgt=.22+uLevel*(.35+.65*hash(vec2(g.x,floor(uBeat*2.))))*(1.-x*.5)*exp(-1.6*fract(uBeat*2.));
     float bar=step(abs(vUv.y-.5)*2.,hgt); float ring=smoothstep(.12,.0,abs(length((vUv-.5)*vec2(2.,1.))-fract(uBeat*.5)*1.2));
-    vec3 c=showColor(vUv.x*.4+uBeat*.03)*bar+showColor(.5+uBeat*.07)*ring*.5*uLevel+uB*.05; gl_FragColor=vec4(c*smoothstep(.5,.38,max(abs(f.x),abs(f.y))),1.);`));
+    vec3 c=showColor(vUv.x*.4+uBeat*.03)*bar+showColor(.5+uBeat*.07)*ring*.5*uLevel+uB*.05; gl_FragColor=vec4(c*uPark*smoothstep(.5,.38,max(abs(f.x),abs(f.y))),1.);`));
   wall.rotation.y = Math.PI / 2; wall.position.set(sx - 2.6, 4.6, STAGE.z); mesh.add(wall);
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.8, 13), new THREE.MeshLambertMaterial({ color: '#16292d' })); back.position.set(sx - 2.9, 4.6, STAGE.z); mesh.add(back);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), mk(/* glsl */ `
     vec2 q=vUv*10., g=floor(q), f=abs(fract(q)-.5); float k=hash(g+floor(uBeat)*3.1); float on=step(.42,k)*(.25+.75*exp(-1.8*fract(uBeat)))*mix(.25,1.,uLevel);
-    vec3 c=mix(vec3(.02,.05,.06),showColor(k+uBeat*.02)*.85,on); gl_FragColor=vec4(c*smoothstep(.5,.44,max(f.x,f.y))+vec3(.02),1.);`));
+    vec3 c=mix(vec3(.02,.05,.06),showColor(k+uBeat*.02)*.85,on); gl_FragColor=vec4(c*uPark*smoothstep(.5,.44,max(f.x,f.y))+vec3(.01),1.);`));
   floor.rotation.x = -Math.PI / 2; floor.position.set(STAGE.x + 3, 0.05, STAGE.z); mesh.add(floor);
   return { mesh };
 }

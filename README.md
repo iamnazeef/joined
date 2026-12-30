@@ -19,12 +19,16 @@ npm run dev
 
 - Walk with a thumb stick, or WASD and arrow keys. Drag to look, pinch or scroll to zoom.
 - Pick a name, coat, skin tone and hair.
-- Six stalls: chai and cocoa, sparklers, party hats, glow sticks, rockets, and wish lanterns.
+- Six stalls: chai and cocoa, sparklers, party hats, glow sticks, rockets, and a wishing wall whose notes fall with the confetti at midnight.
 - Eight reactions that pop up over your head, six emotes and dances, and a jump.
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.
 
 Everyone else in the park is scenery. They have no names and can be switched off from the host desk.
+
+## The midnight sequence
+
+It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10 the city goes dark and the giant wheel counts down. At zero the fireworks go up and the camera rises over the park for 8 seconds. From 2.4 seconds the lights come back block by block on the beat, ending with the wheel and the bridge. Moving or tapping gives the camera back early. With reduced motion turned on, the camera stays put and the numbers show on screen instead. **Rehearse midnight** on the host desk plays all of it.
 
 ## How it is laid out
 
@@ -34,7 +38,7 @@ Everyone else in the park is scenery. They have no names and can be switched off
 | `src/core` | Session state and host commands, the player record, input |
 | `src/world` | Sky, river, city, bridge, wheel, park |
 | `src/people` | Drawing people, and the scenery crowd |
-| `src/show` | Fireworks, confetti, lanterns, reactions |
+| `src/show` | Fireworks, the midnight camera move, confetti, wishes, reactions |
 | `src/audio` | Tracks as data, and the synth that plays them |
 | `src/ui` | Join screen, buttons, host desk |
 

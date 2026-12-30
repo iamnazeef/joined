@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { EventTheme } from '../events/types';
-import { Bulbs, show, showGLSL } from './lights';
+import { Bulbs, TURN, show, showGLSL } from './lights';
 import { glowTexture, reflected, rng } from './kit';
 
 export function buildSky(theme: EventTheme) {
@@ -17,13 +17,13 @@ export function buildSky(theme: EventTheme) {
         vec3 d=normalize(vP); float h=max(d.y,0.);
         float city=pow(max(.5-.5*d.z/max(length(d.xz),.001),0.),2.5);
         vec3 col=mix(uMid,uTop,smoothstep(.05,.62,h));
-        col=mix(col,uLow,exp(-h*7.5)*(.12+.78*city));
-        col+=uGlow*exp(-h*17.)*city*.5;
+        col=mix(col,uLow,exp(-h*9.)*(.10+.80*city)*(.25+.75*uCity));
+        col+=uGlow*exp(-h*19.)*city*.45*uCity;
         vec2 q=d.xz/(d.y+.22); float cl=n(q*2.+uTime*.006)*.55+n(q*4.7-uTime*.004)*.3+n(q*11.)*.15;
         cl=smoothstep(.5,.85,cl)*smoothstep(.02,.2,h)*(1.-smoothstep(.45,.8,h));
-        col+=cl*(uLow*.22*city+uMid*.25);
-        col+=uFlash*(.10+.16*city)*exp(-h*2.2)*(.6+cl);
-        gl_FragColor=vec4(col+(hash(gl_FragCoord.xy)-.5)/200.,1.);
+        col+=cl*uMid*.35;
+        col+=uFlash*(.012+.05*city)*exp(-h*3.)*(.5+cl);
+        gl_FragColor=vec4(col+(hash(gl_FragCoord.xy)-.5)/1400.,1.);
         #include <colorspace_fragment>
       }`,
   }));
@@ -35,7 +35,7 @@ export function buildSky(theme: EventTheme) {
     const a = r() * Math.PI * 2, h = 0.16 + r() * 0.84, k = Math.sqrt(1 - h * h) * 850;
     stars.add([Math.cos(a) * k, h * 850, Math.sin(a) * k], r() > 0.8 ? '#ffe2c2' : '#cfe8f2', 1.5 + r() * r() * 5);
   }
-  const s = stars.build(glowTexture()); s.renderOrder = -9; s.frustumCulled = false;
+  const s = stars.build(glowTexture(), TURN.always); s.renderOrder = -9; s.frustumCulled = false;
   group.add(s);
   return reflected(group);
 }

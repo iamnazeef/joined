@@ -8,14 +8,18 @@ import type { EventTheme } from '../events/types';
  * transport that sends commands to a server and receives everyone's from it.
  * Nothing else in the app needs to know which one is in use.
  */
-export type LightMode = 'calm' | 'pulse' | 'wave' | 'party' | 'hold';
+export type LightMode = 'calm' | 'pulse' | 'wave' | 'party';
 export type ShellKind = 'peony' | 'willow' | 'ring' | 'heart' | 'crackle' | 'mark';
 
 export type HostCommand =
   | { type: 'music'; track?: string; playing?: boolean }
   | { type: 'lights'; mode?: LightMode; palette?: string }
+  /** Switch the whole city off, or bring it back block by block on the beat. */
+  | { type: 'power'; on: boolean; instant?: boolean }
   | { type: 'shell'; kind: ShellKind }
   | { type: 'finale' }
+  /** Lift everyone's camera over the park for a few seconds, then hand it back. */
+  | { type: 'cinematic'; seconds: number }
   | { type: 'autoShow'; on: boolean }
   | { type: 'moment'; id: string }
   | { type: 'rehearse'; seconds: number }
@@ -29,6 +33,7 @@ export interface SessionState {
   playing: boolean;
   lightMode: LightMode;
   palette: string;
+  power: boolean;
   autoShow: boolean;
   moment: string;
   /** Epoch ms of a practice countdown, or null when the real one is in charge. */
@@ -56,7 +61,7 @@ export class Session {
   constructor(readonly event: EventTheme, private transport: Transport) {
     this.state = {
       track: event.setList[0], playing: true, lightMode: 'calm', palette: event.palettes[0].id,
-      autoShow: true, moment: firstOpenMoment(event), rehearsalAt: null, extras: true,
+      power: true, autoShow: false, moment: firstOpenMoment(event), rehearsalAt: null, extras: true,
     };
     transport.onCommand((command, at) => {
       this.state = reduce(this.state, command, at);
@@ -85,6 +90,7 @@ function reduce(s: SessionState, c: HostCommand, at: number): SessionState {
   switch (c.type) {
     case 'music': return { ...s, track: c.track ?? s.track, playing: c.playing ?? s.playing };
     case 'lights': return { ...s, lightMode: c.mode ?? s.lightMode, palette: c.palette ?? s.palette };
+    case 'power': return { ...s, power: c.on };
     case 'autoShow': return { ...s, autoShow: c.on };
     case 'moment': return { ...s, moment: c.id, rehearsalAt: null };
     case 'rehearse': return { ...s, rehearsalAt: at + c.seconds * 1000 };

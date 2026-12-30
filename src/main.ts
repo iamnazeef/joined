@@ -8,7 +8,7 @@ import { Controls } from './core/controls';
 import { COATS, LOOPING, SKINS, newPlayer, type Emote, type Held, type Hat, type Look, type PlayerState } from './core/player';
 import { buildSky } from './world/sky';
 import { buildCity, SCREEN } from './world/city';
-import { buildBoats, buildBridge, buildScreen, buildWheel } from './world/landmarks';
+import { WHEEL, buildBoats, buildBridge, buildScreen, buildWheel } from './world/landmarks';
 import { buildRiver } from './world/river';
 import { BOUNDS, SIGN, buildPark, uLevel } from './world/park';
 import { MODES, show } from './world/lights';
@@ -16,7 +16,9 @@ import { glowTexture } from './world/kit';
 import { Crowd, EMOTE_LENGTH } from './people/crowd';
 import { Extras, angle } from './people/extras';
 import { Fireworks } from './show/fireworks';
-import { Confetti, Lanterns, Overhead } from './show/extras';
+import { Cinematic } from './show/cinematic';
+import { Confetti, Overhead } from './show/extras';
+import { Wishes } from './show/wishes';
 import { AudioEngine } from './audio/engine';
 import { UI, clockText } from './ui/ui';
 import type { KioskSpec } from './events/types';
@@ -31,16 +33,16 @@ async function start() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, phone ? 1.75 : 2); renderer.setPixelRatio(ratio);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2000);
-  scene.fog = new THREE.Fog('#0d3440', 45, 150);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 1.1, 2000);
+  scene.fog = new THREE.Fog('#040b12', 45, 150);
 
   const session = new Session(theme, new LoopbackTransport()), audio = new AudioEngine();
 
   // The place
-  const bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
-  const crowd = new Crowd(), extras = new Extras(park.solids), overhead = new Overhead(), lanterns = new Lanterns(), confetti = new Confetti(phone ? 260 : 420);
+  const city = buildCity(theme.sky.low), bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
+  const crowd = new Crowd(), extras = new Extras(park.solids), overhead = new Overhead(), wishes = new Wishes(theme.kiosks.find(k => k.action === 'wish')!), confetti = new Confetti(phone ? 260 : 420);
   const works = new Fireworks(phone ? 14000 : 26000, phone ? 0.62 : 1, theme.mark, calm ? 0.25 : 1);
-  scene.add(buildSky(theme), buildCity(theme.sky.low), bridge.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, lanterns.group, confetti.mesh, works.points);
+  scene.add(buildSky(theme), city.group, bridge.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, wishes.group, confetti.mesh, works.points, works.smoke);
 
   // City glow from across the water, cool night from behind, and whatever the fireworks throw.
   const sky = new THREE.HemisphereLight('#a9d3dc', '#5a5a48', 1.75), cityGlow = new THREE.DirectionalLight('#ffb27a', 1.5), soft = new THREE.DirectionalLight('#ffe9d2', 1.2), burst = new THREE.DirectionalLight('#fff', 0);
@@ -63,7 +65,7 @@ async function start() {
       else if (k.action === 'glow') { me.held = `glow-${option}` as Held; ui.tip('Head to the dance floor and wave it.'); }
       else if (k.action === 'sparkler') { me.held = `sparkler-${option}` as Held; sparkleUntil = clock + 60; }
       else if (k.action === 'rocket') works.launch(option as 'peony', me.x * 0.6 + (Math.random() - 0.5) * 24, 52 + Math.random() * 18);
-      else if (k.action === 'wish') { lanterns.release(0, option, clock); controls.yaw = 0; ui.tip('Your lantern is rising over the river, straight ahead.', 6); }
+      else if (k.action === 'wish') { wishes.pin(option); ui.tip('Pinned. It comes down with the confetti at midnight.', 6); }
       audio.pop(1.2);
     },
     interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near) ui.kiosk(near); },
@@ -79,12 +81,14 @@ async function start() {
   // Host commands
   works.onBurst = (s, d) => audio.boom(s, d); works.onLaunch = () => audio.whistle();
   session.subscribe((c, s) => {
+    if (c.type === 'power') { if (c.instant) show.uLit.value = 20; else if (c.on) { const b = audio.beat; show.uLit.value = Math.min(show.uLit.value, b - Math.ceil(b + 0.1)); } else show.uLit.value = Math.min(show.uLit.value, 8); }
     if (c.type === 'music') audio.set(s.track, s.playing);
     if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
-    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.crowd(9); }
+    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.crowd(9); }
+    if (c.type === 'cinematic' && joined && !calm && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
     if (c.type === 'confetti') confetti.fire(new THREE.Vector3(me.x, 0, me.z));
     if (c.type === 'extras') for (const e of extras.list) if (!s.extras) { people.delete(e.p.id); crowd.anchors.delete(e.p.id); }
-    if (c.type === 'rehearse' || c.type === 'moment' || c.type === 'endRehearsal') { lastClock = session.clock; works.clear(); partyUntil = 0; ui.quiet(); if (s.lightMode === 'hold') session.dispatch({ type: 'lights', mode: 'calm' }); }
+    if (c.type === 'rehearse' || c.type === 'moment' || c.type === 'endRehearsal') { lastClock = session.clock; works.clear(); partyUntil = 0; wishes.clear(); ui.quiet(); cinema.release(clock, 0.7); wheel.face.show(null); if (!s.power) session.dispatch({ type: 'power', on: true, instant: true }); }
   });
 
   // The night's timeline
@@ -93,9 +97,12 @@ async function start() {
     const t = session.clock, label = session.state.rehearsalAt ? 'Rehearsal' : theme.moments.find(m => m.id === session.state.moment)!.label;
     // After a long sleep (a locked phone), skip cues that are already history.
     if (t - lastClock < 5) for (const cue of theme.cues) if (lastClock < cue.at && t >= cue.at) session.dispatch(cue.run);
+    // Never leave anyone in the dark because their phone slept through the switch.
+    if (!session.state.power && (t < -12 || t > 4)) session.dispatch({ type: 'power', on: true, instant: true });
+    if (t >= -10 && t < 0) wheel.face.show(String(Math.ceil(-t)), 1 - (-t % 1 || 1)); else wheel.face.show(null);
     if (t < 0) {
-      const left = Math.ceil(-t), text = clockText(-t), small = session.state.rehearsalAt ? 'Rehearsing midnight' : `until midnight in ${label}`; if (joined) ui.setClock(text, small); screen.draw(session.state.rehearsalAt ? 'Rehearsal' : `Midnight in ${label}`, text, left <= 10 ? '#ff6a3d' : '#08303c', left <= 10 ? '#1f0a02' : '#fff3df');
-      if (left <= 10 && left !== lastTick) { if (joined) ui.shout(String(left)); audio.tick(left <= 3); if (left === 8) homeUntil = clock + 5; } lastTick = left;
+      const left = Math.ceil(-t), text = clockText(-t), small = session.state.rehearsalAt ? 'Rehearsing midnight' : `until midnight in ${label}`; if (joined) ui.setClock(text, small); screen.draw(session.state.rehearsalAt ? 'Rehearsal' : `Midnight in ${label}`, text, '#08303c', '#fff3df');
+      if (left <= 10 && left !== lastTick) { if (joined && calm) ui.shout(String(left)); audio.tick(left <= 3); } lastTick = left;
     } else {
       if (lastClock < 0 && t < 5 && joined) ui.shout(theme.celebration, true, 6.5); if (joined) ui.setClock(theme.mark, session.state.rehearsalAt ? 'Rehearsal' : `It’s midnight in ${label}`.replace('It’s midnight', t > theme.finaleLength ? 'The new year is here' : 'It’s midnight'));
       screen.draw(theme.celebration, theme.mark, '#ffc56b', '#3a1205'); if (t > theme.finaleLength + 10) { if (session.state.rehearsalAt) session.dispatch({ type: 'endRehearsal' }); else { const next = theme.moments.find(m => Date.parse(m.at) > Date.now()); if (next && t > 600) session.dispatch({ type: 'moment', id: next.id }); } }
@@ -104,17 +111,27 @@ async function start() {
   }
 
   // Camera
+  const cinema = new Cinematic(); let baseFov = 54, dimmed = false, zoom = 0;
   const view = new THREE.Vector3(3, 1.6, 18), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3();
-  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.75 ? 68 : w / h < 1.2 ? 62 : 54; if (joined || w >= 760) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, Math.round(h * 0.25), w, h); camera.updateProjectionMatrix(); controls.homePitch = homePitch(); }
+  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = baseFov = w / h < 0.75 ? 68 : w / h < 1.2 ? 62 : 54; if (joined || w >= 760) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, Math.round(h * 0.25), w, h); camera.updateProjectionMatrix(); controls.homePitch = homePitch(); }
   addEventListener('resize', resize); resize();
+  canvas.addEventListener('pointerdown', () => cinema.release(clock, 0.8));
   function moveCamera(dt: number) {
     if (!joined) { const wide = innerWidth >= 760, a = calm ? 0 : Math.sin(clock * 0.16) * 0.1; camera.position.set(me.x + Math.sin(a) * 5 + (wide ? -0.6 : 0), 1.55, me.z + Math.cos(a) * (wide ? 5.2 : 5.6)); camera.lookAt(me.x + (wide ? -0.6 : 0), wide ? 2.2 : 2.35, me.z - 1); return; }
     if (clock < homeUntil && clock - 1 > homeUntil - 5) controls.pitch += (homePitch() + 0.12 - controls.pitch) * Math.min(1, dt * 1.2);
+    // Lights out: turn towards the wheel and close in, unless they are steering for themselves.
+    const t = session.clock, count = !calm && t > -10.2 && t < 0, own = clock - controls.lastLook < 12 && clock - controls.lastLook < t + 11;
+    if (count && !own && !ui.busy) { const k = Math.min(1, dt * 2.2), aim = Math.atan2(camera.position.x - WHEEL.x, camera.position.z - WHEEL.z), up = Math.atan2(WHEEL.y - camera.position.y, camera.position.distanceTo(WHEEL)); controls.yaw += angle(aim - controls.yaw) * k; controls.pitch += (up - controls.pitch) * k; }
+    zoom += ((count && !own && !ui.busy ? 1 : 0) - zoom) * Math.min(1, dt * (count ? 0.9 : 2.5));
     const d = 7.4 * controls.zoom, cp = Math.cos(controls.pitch); dir.set(-Math.sin(controls.yaw) * cp, Math.sin(controls.pitch), -Math.cos(controls.yaw) * cp);
     eye.set(me.x, 2.75 + 0.35 * controls.zoom, me.z); let back = d; // step in front of anything that would block the view
     for (const o of park.solids) { const ox = me.x - o.x, oz = me.z - o.z, along = (ox * dir.x + oz * dir.z) / cp, off = Math.abs(ox * dir.z - oz * dir.x) / cp; if (along > 1 && along < d + o.r && off < Math.min(o.r, 1.6) + 0.35) back = Math.min(back, Math.max(2.4, along - o.r - 0.3)); }
-    want.copy(eye).addScaledVector(dir, -back); want.y = Math.max(0.7, Math.min(want.y + 0.35, 11));
+    want.copy(eye).addScaledVector(dir, -back); want.y = Math.max(0.7, Math.min(want.y + 0.35, 11)) + zoom * 2.6;
     view.lerp(want, 1 - Math.exp(-dt * 11)); camera.position.copy(view); camera.lookAt(view.x + dir.x * 40, view.y + dir.y * 40, view.z + dir.z * 40);
+    if (cinema.aloft(clock)) { controls.yaw = 0; controls.pitch = homePitch() + 0.08; } // come back facing the show
+    if (cinema.flying && Math.hypot(controls.x, controls.y) > 0.08) cinema.release(clock, 0.8);
+    cinema.apply(camera, clock, controls.yaw, controls.pitch, baseFov - zoom * (camera.aspect < 0.75 ? 24 : 16));
+    if (dimmed && !cinema.flying) ui.dim(dimmed = false);
   }
 
   function walk(dt: number) {
@@ -132,9 +149,13 @@ async function start() {
   }
 
   const palette = theme.palettes.map(p => p.colors.map(c => new THREE.Color(c)));
+  const flash = new THREE.Color(0, 0, 0); // eased, so a burst glows across the park and never strobes
   function lights(dt: number) {
-    const s = session.state, p = palette[theme.palettes.findIndex(q => q.id === s.palette)], k = Math.min(1, dt * 3); [show.uA, show.uB, show.uC].forEach((u, i) => u.value.lerp(p[i], k)); show.uMode.value = MODES[s.lightMode]; show.uCity.value += ((s.lightMode === 'hold' ? 0.22 : 1) - show.uCity.value) * Math.min(1, dt * 2.2); show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(works.flash);
-    uLevel.value += ((s.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(works.flash.r, works.flash.g, works.flash.b); burst.intensity = f * 2.2; if (f > 0.01) burst.color.copy(works.flash).multiplyScalar(1 / f);
+    const s = session.state, p = palette[theme.palettes.findIndex(q => q.id === s.palette)], k = Math.min(1, dt * 3); [show.uA, show.uB, show.uC].forEach((u, i) => u.value.lerp(p[i], k)); show.uMode.value = MODES[s.lightMode]; 
+    if (s.power) { if (show.uLit.value < 20) show.uLit.value = show.uLit.value > 12 ? 20 : show.uLit.value + dt * audio.tempo / 60; } else show.uLit.value = Math.max(-1, show.uLit.value - dt * 7);
+    show.uCity.value = Math.max(0, Math.min(1, show.uLit.value / 7)); show.uPark.value += ((show.uLit.value > 3 ? 1 : 0.32) - show.uPark.value) * Math.min(1, dt * 3);
+    const dusk = 0.42 + 0.58 * show.uPark.value; sky.intensity = 1.6 * dusk; soft.intensity = 1.15 * dusk; cityGlow.intensity = 0.15 + 1.25 * show.uCity.value; flash.lerp(works.flash, Math.min(1, dt * 7));  show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(flash);
+    uLevel.value += ((s.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
   }
 
   const tint = new THREE.Color();
@@ -149,8 +170,8 @@ async function start() {
   function tick(dt: number) {
     clock += dt; if (joined) walk(dt); director(); lights(dt);
     const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
-    if (session.state.autoShow && !party && session.clock < -12 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
-    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, works.flash); wheel.update(clock); bridge.update(clock); boats.update(clock); lanterns.update(clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined); moveCamera(dt);
+    if (session.state.autoShow && !party && session.clock < -18 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
+    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); bridge.update(clock); boats.update(clock); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
   }
   let last = performance.now();
   function loop(now: number) {
@@ -159,7 +180,7 @@ async function start() {
     if (raw < 0.5 && ++frames > 60) { slow += raw > 0.026 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50 && ratio > 1) { ratio = Math.max(1, ratio - 0.25); renderer.setPixelRatio(ratio); resize(); slow = 0; } }
   }
   ui.door(look, saved.name); tick(0.016); render(); document.getElementById('loading')?.remove();
-  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { park: { session, me, people, controls, works, tick, render, audio, renderer, camera, crowd, resize } });
+  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { park: { session, me, people, controls, works, tick, render, audio, renderer, camera, crowd, resize, cinema } });
   if (location.hash === '#test') return; // the test drives time itself
   requestAnimationFrame(t => { last = t; loop(t); });
 }

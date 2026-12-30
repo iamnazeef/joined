@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Kit, glowTexture, reflected, rng } from './kit';
-import { Bulbs, show, showGLSL } from './lights';
+import { Bulbs, TURN, show, turnOf, showGLSL } from './lights';
 
 type P2 = [number, number];
 interface Tier { y: number; s: number; r?: number }
 
 /** Builds towers from a footprint and a list of tiers, with wall coordinates in metres for the window shader. */
 class Towers {
-  private pos: number[] = []; private nor: number[] = []; private wall: number[] = []; private info: number[] = [];
+  private pos: number[] = []; private nor: number[] = []; private wall: number[] = []; private info: number[] = []; private turns: number[] = []; private turn = 0;
   tower(cx: number, cz: number, foot: P2[], tiers: Tier[], o: { seed: number; glow?: number; lit?: number; base?: number }) {
+    this.turn = cx === NEEDLE.x ? TURN.needle : turnOf(cx);
     const top = tiers[tiers.length - 1].y, n = foot.length;
     const at = (t: Tier, i: number): [number, number, number] => {
       const [x, z] = foot[i % n], c = Math.cos(t.r ?? 0), s = Math.sin(t.r ?? 0);
@@ -33,7 +34,7 @@ class Towers {
     const A = new THREE.Vector3(...a as P3), B = new THREE.Vector3(...b as P3), C = new THREE.Vector3(...c as P3);
     const N = B.clone().sub(A).cross(C.clone().sub(A)).normalize();
     this.pos.push(...a, ...b, ...c);
-    for (const w of [ua, ub, uc]) { this.nor.push(N.x, N.y, N.z); this.wall.push(w[0], w[1], top); this.info.push(...i); }
+    for (const w of [ua, ub, uc]) { this.nor.push(N.x, N.y, N.z); this.wall.push(w[0], w[1], top); this.info.push(...i); this.turns.push(this.turn); }
   }
   build() {
     const g = new THREE.BufferGeometry();
@@ -41,6 +42,7 @@ class Towers {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('wall', new THREE.Float32BufferAttribute(this.wall, 3));
     g.setAttribute('info', new THREE.Float32BufferAttribute(this.info, 4));
+    g.setAttribute('turn', new THREE.Float32BufferAttribute(this.turns, 1));
     return g;
   }
 }
@@ -69,7 +71,7 @@ export function buildCity(low: string) {
   const tip = y + 6;
   kit.add(new THREE.CylinderGeometry(0.12, 0.75, NEEDLE.h - tip, 6), '#9fc4c9', { p: [NEEDLE.x, (tip + NEEDLE.h) / 2, NEEDLE.z] });
   bulbs.add([NEEDLE.x, NEEDLE.h, NEEDLE.z], '#ff5a4a', 7);
-  for (const q of tiers) if (q.y > 5) bulbs.add([NEEDLE.x, q.y, NEEDLE.z + 12 * q.s], '#ffffff', 5 * Math.sqrt(q.s), 1, q.y / 100);
+  for (const q of tiers) if (q.y > 5) bulbs.add([NEEDLE.x, q.y, NEEDLE.z + 12 * q.s], '#fff1dc', 3 * Math.sqrt(q.s), 1, q.y / 100);
 
   // Art-deco setback tower with a lit crown.
   t.tower(-62, -196, chamfer(20, 20, 3), stepped([[34, 1], [56, 0.8], [72, 0.6], [80, 0.42], [86, 0.26]]), { seed: 0.42, glow: 0.7, lit: 0.55 });
@@ -114,11 +116,11 @@ export function buildCity(low: string) {
 
   const skyline = new THREE.Mesh(t.build(), new THREE.ShaderMaterial({
     uniforms: { ...show, uHaze: { value: new THREE.Color(low) } },
-    vertexShader: `attribute vec3 wall; attribute vec4 info; varying vec3 vWall,vW,vN; varying vec4 vI; void main(){ vWall=wall; vI=info; vN=normal; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    vertexShader: `attribute vec3 wall; attribute vec4 info; attribute float turn; varying float vT; varying vec3 vWall,vW,vN; varying vec4 vI; void main(){ vWall=wall; vT=turn; vI=info; vN=normal; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */ `${showGLSL}
-      uniform vec3 uHaze; varying vec3 vWall,vW,vN; varying vec4 vI;
+      uniform vec3 uHaze; varying float vT; varying vec3 vWall,vW,vN; varying vec4 vI;
       void main(){
-        float seed=vI.x, side=.55+.45*max(dot(vN,normalize(vec3(-.5,.25,.8))),0.);
+        float pw=power(vT), seed=vI.x, side=.55+.45*max(dot(vN,normalize(vec3(-.5,.25,.8))),0.);
         vec2 cs=vec2(1.25+fract(seed*7.)*.9,2.0+fract(seed*13.)*.7), q=vWall.xy/cs, g=floor(q), f=fract(q), w=fwidth(q);
         float far=smoothstep(.45,1.1,max(w.x,w.y));
         float r=hash(g+floor(seed*997.)), r2=hash(g.yx*1.7+seed*313.);
@@ -128,20 +130,20 @@ export function buildCity(low: string) {
         float strip=step(.6,fract(seed*31.)); // some towers have ribbon windows
         vec2 m=smoothstep(vec2(.5),vec2(.5)-max(w*.8,vec2(.03)),abs(f-.5)*vec2(mix(1.45,1.02,strip),1.6));
         float win=mix(m.x*m.y*lit,vI.w*.42,far);
-        vec3 warm=mix(vec3(1.,.56,.22),vec3(1.,.83,.58),r2), cool=vec3(.55,.86,.95);
+        vec3 warm=mix(vec3(1.,.66,.36),vec3(1.,.86,.68),r2), cool=vec3(.74,.88,1.);
         vec3 wc=mix(warm,cool,step(.86,r2)+step(.93,seed)*.8);
-        vec4 sh=showAt(vW,seed); float amt=vI.z*sh.a;
-        vec3 body=mix(vec3(.012,.040,.052),vec3(.035,.075,.088),fract(seed*3.7))*side;
-        body+=uHaze*.10*exp(-vW.y*.05)*side; 
+        vec4 sh=showAt(vW,seed); float amt=vI.z*sh.a*pw;
+        vec3 body=mix(vec3(.006,.013,.020),vec3(.016,.028,.038),fract(seed*3.7))*side;
+        body=body*(.35+.65*uCity)+uHaze*.35*exp(-vW.y*.05)*side*uCity; 
         body+=uFlash*.09*side*smoothstep(-10.,70.,vW.y);
-        vec3 col=body*(1.-.35*m.x*m.y*(1.-far))+wc*win*(.45+.55*r)*uCity*1.05;
+        vec3 col=body*(1.-.35*m.x*m.y*(1.-far))+wc*win*(.45+.55*r)*pw*1.05;
         if(vI.y<.5){
           float band=smoothstep(.16,.0,abs(f.y-.5)-.02)*step(mod(g.y,5.),.5);
           float crown=smoothstep(vWall.z-7.,vWall.z,vW.y);
           col+=sh.rgb*amt*(mix(band,.12,far)*1.0+crown*.42+.10);
         }
         float haze=smoothstep(170.,330.,distance(vW,vec3(0.,0.,30.)))*.55;
-        col=mix(col,uHaze*.34+vec3(.0,.02,.03),haze*(1.-.5*win));
+        col=mix(col,(uHaze*.42+vec3(.002,.006,.010))*(.3+.7*uCity),haze*(1.-.5*win));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -156,27 +158,36 @@ export function buildCity(low: string) {
   for (let x = -262; x <= 262; x += 5.2) { bulbs.add([x, 1.6, -151.2], '#ffc98c', 4.2); if (r() > 0.35) kit.add(new THREE.IcosahedronGeometry(1.5 + r() * 1.3, 0), '#12453f', { p: [x + r() * 4, 1.6, -154 - r() * 2] }, true); }
   // Low hills and faraway shores at both ends of the river.
   for (const [x, z, w, h] of [[-420, -330, 260, 34], [-560, -200, 220, 24], [430, -340, 280, 40], [590, -170, 240, 30], [-300, -420, 260, 46], [300, -430, 240, 38]] as const)
-    kit.add(new THREE.SphereGeometry(1, 20, 10, 0, 6.283, 0, 1.571), '#123b45', { p: [x, -2, z], s: [w / 2, h, 60] });
+    kit.add(new THREE.SphereGeometry(1, 20, 10, 0, 6.283, 0, 1.571), '#07131b', { p: [x, -2, z], s: [w / 2, h, 60] });
 
-  // Sweeping sky beams.
-  const cones: THREE.BufferGeometry[] = [];
-  for (const [x, z, h, id] of [[-62, -196, 86, 0], [46, -188, 80, 1], [-100, -190, 70, 2], [92, -182, 74, 3], [-19, -163, 50, 4], [NEEDLE.x, NEEDLE.z, 120, 5]]) {
-    const c = new THREE.CylinderGeometry(9, 0.5, 190, 10, 1, true).translate(0, 95, 0), n = c.attributes.position.count;
+  // White searchlights on six rooftops. Faint and slow on an ordinary night; at midnight they move together, on the beat.
+  const cones: THREE.BufferGeometry[] = [], roofs = [[-100, -190, 72], [-62, -196, 88], [SCREEN.x, -163, 51], [NEEDLE.x, NEEDLE.z, 122], [46, -188, 81], [92, -182, 75]];
+  roofs.forEach(([x, z, h], id) => {
+    const c = new THREE.CylinderGeometry(4.6, 0.35, 210, 10, 1, true).translate(0, 105, 0), n = c.attributes.position.count;
     c.setAttribute('root', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [x, h, z, id]).flat(), 4)); cones.push(c);
-  }
+  });
+  const aims = roofs.map(() => new THREE.Vector2()), strength = { value: 0.3 };
   const beams = new THREE.Mesh(mergeGeometries(cones), new THREE.ShaderMaterial({
-    uniforms: { ...show }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `${showGLSL} attribute vec4 root; varying float vY,vE; varying vec3 vC;
-      void main(){ float id=root.w, a=sin(uTime*(.16+id*.017)+id*2.1)*.62, b=cos(uTime*.13+id*1.7)*.2+.12; vec3 p=position; vY=p.y/190.;
+    uniforms: { ...show, uAim: { value: aims }, uStrength: strength }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `${showGLSL} attribute vec4 root; uniform vec2 uAim[6]; uniform float uStrength; varying float vY,vE,vA;
+      void main(){ int id=int(root.w+.5); float a=uAim[id].x, b=uAim[id].y; vec3 p=position; vY=p.y/210.;
         p.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*p.yz; p.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xy;
-        vec3 n=normalize(normalMatrix*normal); vE=abs(n.z); vec4 s=showAt(root.xyz,id*.17); vC=s.rgb*(.10+.22*s.a)*uCity; gl_Position=projectionMatrix*viewMatrix*vec4(p+root.xyz,1.); }`,
-    fragmentShader: `varying float vY,vE; varying vec3 vC; void main(){ gl_FragColor=vec4(vC*pow(1.-vY,1.6)*vE*.6,1.);
+        vE=abs(normalize(normalMatrix*normal).z); vA=uStrength*power(4.5); gl_Position=projectionMatrix*viewMatrix*vec4(p+root.xyz,1.); }`,
+    fragmentShader: `varying float vY,vE,vA; void main(){ gl_FragColor=vec4(vec3(.90,.95,1.)*vA*pow(1.-vY,1.7)*vE*vE*.24,1.);
       #include <colorspace_fragment>
     }`,
   }));
   beams.frustumCulled = false; beams.renderOrder = 2; group.add(beams);
+  const sweep = (dt: number, t: number, beat: number, party: boolean) => {
+    strength.value += ((party ? 1 : 0.28) - strength.value) * Math.min(1, dt * 1.5);
+    aims.forEach((v, i) => {
+      const side = (i - 2.5) / 2.5, bar = Math.floor(beat / 16) % 2; // four bars of opening and closing, then four of a wave
+      const a = !party ? Math.sin(t * 0.07 + i * 1.9) * 0.3 : bar ? Math.sin(beat * Math.PI / 4 - i * 0.7) * 0.5 : -side * 0.62 * Math.cos(beat * Math.PI / 4);
+      const b = party ? 0.14 + 0.1 * Math.sin(beat * Math.PI / 8 + i) : 0.1, k = Math.min(1, dt * (party ? 5 : 0.8)); v.x += (a - v.x) * k; v.y += (b - v.y) * k;
+    });
+  };
 
-  const props = kit.mesh(new THREE.MeshBasicMaterial({ fog: false, vertexColors: true })); group.add(props);
-  group.add(bulbs.build(glowTexture()));
-  return reflected(group);
+  const paint = new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), props = kit.mesh(paint); group.add(props);
+  group.add(bulbs.build(glowTexture(), turnOf));
+  return { group: reflected(group), update(dt: number, t: number, beat: number, party: boolean) { sweep(dt, t, beat, party); paint.color.setScalar(0.03 + 0.72 * show.uCity.value); } };
 }

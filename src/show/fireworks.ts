@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ShellKind } from '../core/session';
-import { glowTexture, reflected } from '../world/kit';
+import { glowTexture, reflected, rng } from '../world/kit';
 import { trackTargetHeight } from '../world/lights';
 
 /**
@@ -17,7 +17,7 @@ void main(){
   float k=life.z; vec3 p=position+vel*(1.-exp(-k*t))/k; p.y-=life.w*(t-(1.-exp(-k*t))/k)/k;
   float fade=pow(1.-u,1.35), tail=exp(-look.z*5.5);
   float tw=mix(1.,step(.45,fract(sin(dot(vel.xy,vec2(12.9,78.2))+floor(uNow*18.))*43758.5)),look.y*smoothstep(.35,.6,u));
-  vC=mix(col,vec3(1.,.95,.85),.5*exp(-u*15.))*fade*tail*tw*1.6;
+  vC=mix(col,vec3(1.,.95,.85),.5*exp(-u*15.))*fade*tail*tw*1.6*mix(.03,1.,smoothstep(0.,.3,t));
   vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
   gl_PointSize=max(uMin,look.x*(.45+.55*fade)*mix(.55,1.,tail)*uScale*projectionMatrix[1][1]/-mv.z);
 }`;
@@ -31,6 +31,9 @@ const between = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class Fireworks {
   readonly points: THREE.Points;
+  /** Drifting smoke, which catches the colour of later bursts. */
+  readonly smoke = new THREE.Group();
+  private puffs: { s: THREE.Sprite; born: number; size: number }[] = []; private puff = 0;
   /** Colour thrown on the park, sky and water by whatever is bursting now. */
   readonly flash = new THREE.Color(0, 0, 0);
   onBurst: (size: number, distance: number) => void = () => {};
@@ -47,7 +50,10 @@ export class Fireworks {
     for (const k in this.attr) g.setAttribute(k, this.attr[k as 'vel']);
     this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNow: { value: 0 }, uMap: { value: glowTexture() }, uScale: { value: 400 }, uMin: { value: 1.3 } } });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 5; trackTargetHeight(this.points, this.mat); reflected(this.points);
+    const map = smokeTexture(); for (let i = 0; i < 12; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false, opacity: 0 })); s.visible = false; s.renderOrder = 4; this.smoke.add(s); this.puffs.push({ s, born: -99, size: 30 }); }
   }
+
+  private haze(x: number, y: number, z: number, size: number) { const p = this.puffs[this.puff++ % this.puffs.length]; p.born = this.now; p.size = size; p.s.position.set(x + between(-6, 6), y - 6, z - 6); p.s.material.rotation = Math.random() * 6; }
 
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: THREE.Color, o: { life: number; drag: number; g: number; size: number; twinkle?: number; delay?: number }) {
     const i = this.head; this.head = (this.head + 1) % this.max; const a = this.attr;
@@ -77,7 +83,7 @@ export class Fireworks {
     if (kind === 'heart') { const n = 90 * D, col = colors ? cols[0] : new THREE.Color('#ff3d6e'); for (let i = 0; i < n; i++) { const a = i / n * 6.283, hx = 16 * Math.sin(a) ** 3, hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a); for (let j = 0; j < 3; j++) { this.spark(x, y, z, hx * 2.3 * scale, hy * 2.3 * scale, 0, col, { life: 2.9, drag: 1.8, g: 2.4, size: 2.2, delay: j * 0.04 }); } this.spark(x, y, z, hx * 1.3 * scale, hy * 1.3 * scale, 0, this.c.set('#ffb3c8'), { life: 2.4, drag: 1.8, g: 2.4, size: 1.6 }); } }
     if (kind === 'mark') { for (const [px, py] of letterPoints(this.mark)) for (let j = 0; j < 3; j++) this.spark(x, y, z, px * 76 * scale, py * 76 * scale, 0, cols[0], { life: 4.6, drag: 1.8, g: 1, size: 2.1, delay: j * 0.03 }); }
     const f = kind === 'mark' ? 1.3 : kind === 'willow' ? 0.8 : 1; this.c.copy(cols[0]).lerp(new THREE.Color('#fff0d8'), 0.35);
-    this.flash.lerp(this.c.multiplyScalar(f * this.flashScale), 0.75); this.onBurst(f * scale, Math.hypot(x, y, z - 25));
+    this.haze(x, y, z, 34 * scale); this.flash.lerp(this.c.multiplyScalar(f * this.flashScale), 0.75); this.onBurst(f * scale, Math.hypot(x, y, z - 25));
   }
 
   /** Sparks pouring from the bridge deck. */
@@ -92,7 +98,7 @@ export class Fireworks {
   /** The midnight show: four movements, about eighty seconds. */
   finale(deck: (u: number, out: THREE.Vector3) => THREE.Vector3) {
     this.clear(); const L = (t: number, k: ShellKind, x?: number, y?: number, c?: string[], s?: number) => this.after(t, () => this.launch(k, x, y, undefined, c, s));
-    this.burst('mark', 0, 60, -92, ['#ffc870'], 1); this.waterfall(deck, 17);
+    this.after(0.7, () => this.burst('mark', -8, 60, -92, ['#ffc870'], 1)); this.waterfall(deck, 17);
     for (const x of [-46, -8, 32]) this.fountain(x, -84, '#ffc56b', 9);
     for (let i = 0; i < 9; i++) L(0.1 + i * 0.22, 'peony', -52 + i * 12, 40 + Math.abs(4 - i) * 6, [pick(WARM), '#fff0d0'], 0.8);
     for (let t = 5; t < 24; t += 1.05) L(t, pick(['peony', 'crackle', 'ring', 'peony']));
@@ -109,8 +115,15 @@ export class Fireworks {
     this.now += dt; this.mat.uniforms.uNow.value = this.now;
     if (this.queue.length) { const due = this.queue.filter(q => q.at <= this.now); if (due.length) { this.queue = this.queue.filter(q => q.at > this.now); due.forEach(q => q.run()); } }
     this.flash.multiplyScalar(Math.exp(-dt * 2.6));
+    for (const p of this.puffs) { const a = this.now - p.born, u = a / 16; p.s.visible = u < 1; if (!p.s.visible) continue; p.s.scale.setScalar(p.size * (0.7 + u * 1.3)); p.s.position.x += dt * 1.9; p.s.position.y += dt * 0.3; p.s.material.opacity = 0.3 * Math.min(1, a * 0.8) * (1 - u) ** 1.4; p.s.material.color.setRGB(0.045 + this.flash.r * 0.3, 0.043 + this.flash.g * 0.3, 0.045 + this.flash.b * 0.3); }
     if (this.dirty.length) { for (const k in this.attr) { const a = this.attr[k as 'vel']; for (const [s, n] of this.dirty) a.addUpdateRange(s * a.itemSize, n * a.itemSize); a.needsUpdate = true; } this.dirty = []; }
   }
+}
+
+function smokeTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, r = rng(8);
+  for (let i = 0; i < 46; i++) { const a = r() * 6.283, d = r() * 34, R = 12 + r() * 20, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d * 0.7, q = g.createRadialGradient(x, y, 0, x, y, R); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
+  return new THREE.CanvasTexture(c);
 }
 
 let cache: [number, number][] | undefined;

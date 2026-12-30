@@ -30,6 +30,7 @@ export class AudioEngine {
   setMuted(m: boolean) { this.muted = m; this.apply(); }
   private apply() { if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05); }
   private get sixteenth() { return 15 / this.track.bpm; }
+  get tempo() { return this.track.bpm; }
   get audible() { return this.playing && !!this.ctx && this.ctx.state === 'running'; }
   /** Beats since the track began. Keeps ticking without sound, so dancing always has a pulse. */
   get beat() { return this.ctx && this.ctx.state === 'running' ? Math.max(0, (this.ctx.currentTime - this.zeroAt) / (this.sixteenth * 4)) : performance.now() / 1000 * this.track.bpm / 60; }

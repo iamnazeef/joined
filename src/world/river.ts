@@ -24,10 +24,10 @@ export function buildRiver(low: string, resolution: number) {
           float s=.028*k+.006; vec3 c=vec3(0.);
           for(int i=0;i<6;i++){ float t=(float(i)-1.5)/3.; c+=texture2D(tDiffuse,clamp(uv+off+vec2(dx*.05*t,t*s),.001,.999)).rgb*(i==0||i==5?.10:.20); }
           vec3 v=normalize(cameraPosition-vW); float fr=.34+.62*pow(1.-max(v.y,0.),4.);
-          vec3 deep=vec3(.004,.026,.036);
+          vec3 deep=vec3(.002,.008,.014);
           vec3 col=mix(deep,c,fr);
           col+=c*smoothstep(.02,.10,dz)*.35*k;
-          col+=uFlashR*(.02+.06*smoothstep(.55,.8,w0));
+          col+=uFlashR*(.006+.03*smoothstep(.55,.8,w0));
           col=mix(col,uLow*.42,smoothstep(330.,800.,dist)*.8);
           gl_FragColor=vec4(col,1.);
           #include <colorspace_fragment>
