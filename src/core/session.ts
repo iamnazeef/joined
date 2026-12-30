@@ -27,6 +27,10 @@ export type HostCommand =
   | { type: 'rehearse'; seconds: number }
   | { type: 'endRehearsal' }
   | { type: 'confetti' }
+  /** Hold everything back for a few beats, then let it go. */
+  | { type: 'drop' }
+  /** Someone finished the dance challenge. The best score wears the crown. */
+  | { type: 'score'; id: string; name: string; score: number }
   /** Everyone raises a glass together. */
   | { type: 'toast'; text: string }
   | { type: 'announce'; text: string }
@@ -46,6 +50,7 @@ export interface SessionState {
   /** Epoch ms of a practice countdown, or null when the real one is in charge. */
   rehearsalAt: number | null;
   extras: boolean;
+  champion: { id: string; name: string; score: number } | null;
 }
 
 export interface Transport {
@@ -68,7 +73,7 @@ export class Session {
   constructor(readonly event: EventTheme, private transport: Transport, songs: Song[] = []) {
     this.state = {
       track: event.setList[0], playing: true, source: 'park', list: emptyPlaylist(songs), lightMode: 'calm', palette: event.palettes[0].id,
-      power: true, autoShow: false, moment: firstOpenMoment(event), rehearsalAt: null, extras: true,
+      power: true, autoShow: false, moment: firstOpenMoment(event), rehearsalAt: null, extras: true, champion: null,
     };
     transport.onCommand((command, at) => {
       this.state = reduce(this.state, command, at);
@@ -109,6 +114,7 @@ function reduce(s: SessionState, c: HostCommand, at: number): SessionState {
     case 'moment': return { ...s, moment: c.id, rehearsalAt: null };
     case 'rehearse': return { ...s, rehearsalAt: at + c.seconds * 1000 };
     case 'endRehearsal': return { ...s, rehearsalAt: null };
+    case 'score': return c.score > (s.champion?.score ?? 0) ? { ...s, champion: { id: c.id, name: c.name, score: c.score } } : s;
     case 'extras': return { ...s, extras: c.on };
     default: return s;
   }

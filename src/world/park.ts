@@ -3,6 +3,7 @@ import type { EventTheme } from '../events/types';
 import { Kit, glowTexture, rng } from './kit';
 import { Bulbs, show, showGLSL } from './lights';
 import { buildLawn, fingerpost } from './lawn';
+import { buildBooth } from './booth';
 import { STAGE, buildFrame } from './floor';
 export { STAGE };
 
@@ -92,6 +93,8 @@ export function buildPark(theme: EventTheme) {
   const letters = theme.mark.split('');
   letters.forEach((ch, i) => { const x = SIGN.x + (i - (letters.length - 1) / 2) * 2.5; marquee(ch, x, SIGN.z - 3.6, lit, bright, bulbs); solids.push({ x, z: SIGN.z - 3.6, r: 1 }); });
 
+  group.add(buildBooth(lit, bulbs, solids, (ch, x, y, z) => { const at = { p: [x, y, z] as [number, number, number], s: 0.3 }; lit.group(at, () => bright.group(at, () => marquee(ch, 0, 0, lit, bright, { add() {} }))); }, theme.mark));
+
   // Benches facing the river, and picnic rugs on the lawn.
   for (const x of [-48, -36, -26, -14, 12, 37, 48]) lit.group({ p: [x, 0, 8.6] }, () => { lit.box(2.6, 0.1, 0.7, wood, { p: [0, 0.5, 0] }); lit.box(2.6, 0.5, 0.08, wood, { p: [0, 0.95, 0.36], r: [0.15, 0, 0] }); for (const s of [-1, 1]) lit.box(0.1, 0.5, 0.6, dark, { p: [s, 0.25, 0] }); solids.push({ x, z: 8.6, r: 0.9 }); });
   for (const [x, z, c, a] of [[27, 23, '#d8568a', 0.3], [33, 38, '#e8a13a', -0.4], [43, 26, '#3d8f9c', 0.9], [-26, 46, '#3d8f9c', 0.5]] as const) lit.group({ p: [x, 0, z], r: [0, a, 0] }, () => {
@@ -126,7 +129,7 @@ function topper(k: Kit, kind: string) {
 }
 
 /** Block letter with a bulb outline, sampled from the display font. */
-function marquee(ch: string, x: number, z: number, lit: Kit, bright: Kit, bulbs: Bulbs) {
+function marquee(ch: string, x: number, z: number, lit: Kit, bright: Kit, bulbs: Pick<Bulbs, 'add'>) {
   const W = 36, H = 52, c = document.createElement('canvas'); c.width = W * 4; c.height = H * 4; const g = c.getContext('2d', { willReadFrequently: true })!;
   g.font = `800 ${H * 5.1}px "Big Shoulders Variable", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(ch, W * 2, H * 3.92, W * 4);
   const d = g.getImageData(0, 0, W * 4, H * 4).data, on = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && d[((j * 4 + 2) * W * 4 + i * 4 + 2) * 4 + 3] > 110;

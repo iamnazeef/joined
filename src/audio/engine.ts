@@ -7,7 +7,7 @@ const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 /** A small synth and sequencer. Also the park's clock: lights and dancing follow `beat`. */
 export class AudioEngine {
   private ctx?: AudioContext; private master!: GainNode; private music!: GainNode; private duck!: GainNode; private fx!: GainNode; private echo!: DelayNode; private room!: ConvolverNode; private noise!: AudioBuffer;
-  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private valley!: ConvolverNode; private songIn!: GainNode; private ear!: AnalyserNode; private hearing = new Float32Array(1024); private parkOut!: GainNode; private stage!: { gain: GainNode; tone: BiquadFilterNode; pan: StereoPannerNode; at: number }; private songs!: GainNode; private musicVolume = 0.8; private parkVolume = 0.6; readonly samples = new Samples(); park?: ParkSounds; private follow: (() => { beat: number; bpm: number } | null) = () => null;
+  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private sweep!: BiquadFilterNode; private valley!: ConvolverNode; private songIn!: GainNode; private ear!: AnalyserNode; private hearing = new Float32Array(1024); private parkOut!: GainNode; private stage!: { gain: GainNode; tone: BiquadFilterNode; pan: StereoPannerNode; at: number }; private songs!: GainNode; private musicVolume = 0.8; private parkVolume = 0.6; readonly samples = new Samples(); park?: ParkSounds; private follow: (() => { beat: number; bpm: number } | null) = () => null;
 
   /** Browsers only allow sound after a tap, so call this from one. */
   unlock() {
@@ -19,7 +19,7 @@ export class AudioEngine {
     this.out = g(this.muted ? 0 : this.volume); this.out.connect(squeeze(-3, 20, 0.001, 0.12)).connect(x.destination);
     this.master = g(1); this.dip = g(1); this.master.connect(squeeze(-16, 5, 0.003, 0.25)).connect(this.dip);
     // Music leaves through the speakers on the party stage, so how it sounds depends on where you stand.
-    this.stage = { gain: g(0.2), tone: x.createBiquadFilter(), pan: x.createStereoPanner(), at: -1 }; this.stage.tone.type = 'lowpass'; this.stage.tone.Q.value = 0.4; this.stage.tone.frequency.value = 2500; this.songs = g(this.musicVolume * 1.5); this.dip.connect(this.stage.tone).connect(this.stage.gain).connect(this.stage.pan).connect(this.songs).connect(this.out);
+    this.stage = { gain: g(0.2), tone: x.createBiquadFilter(), pan: x.createStereoPanner(), at: -1 }; this.stage.tone.type = 'lowpass'; this.stage.tone.Q.value = 0.4; this.stage.tone.frequency.value = 2500; this.songs = g(this.musicVolume * 1.5); this.sweep = x.createBiquadFilter(); this.sweep.type = 'highpass'; this.sweep.Q.value = 1.1; this.sweep.frequency.value = 10; this.dip.connect(this.sweep).connect(this.stage.tone).connect(this.stage.gain).connect(this.stage.pan).connect(this.songs).connect(this.out);
     this.music = g(0.62); this.duck = g(1); this.fx = g(1.15); this.duck.connect(this.music).connect(this.master); this.fx.connect(squeeze(-11, 6, 0.004, 0.2)).connect(this.out); 
     // Thunder rolling back off the far bank and the towers: soft noise with three fainter returns in it.
     const roll = x.createBuffer(2, x.sampleRate * 3.6, x.sampleRate); for (let c = 0; c < 2; c++) { const b = roll.getChannelData(c); let a = 0, e = 0; for (let i = 0; i < b.length; i++) { const t = i / x.sampleRate; a += (Math.random() * 2 - 1 - a) * 0.09; e += (a - e) * 0.16; let v = 0.35 * Math.exp(-t * 1.5); for (const [w, l] of [[0.42 + c * 0.03, 1], [0.86 + c * 0.05, 0.6], [1.5 - c * 0.06, 0.35]]) if (t > w) v += l * Math.min(1, (t - w) * 30) * Math.exp(-(t - w) * 5); b[i] = e * v; } }
@@ -104,6 +104,11 @@ export class AudioEngine {
   launchSound(x: number) { if (this.live()) this.sample('deep', this.ctx!.currentTime, 0.26, x, 1.15, 420, 0.2); }
   tick(final: boolean) { if (!this.live()) return; const at = this.ctx!.currentTime; this.osc('triangle', final ? 1046 : 523, at, 0.5, this.env(at, 0.3, 0.004, 0.45, this.fx)); this.osc('sine', final ? 523 : 262, at, 0.5, this.env(at, 0.3, 0.004, 0.4, this.room)); }
   pop(pitch = 1) { if (!this.live()) return; const at = this.ctx!.currentTime, o = this.osc('sine', 420 * pitch, at, 0.14, this.env(at, 0.16, 0.004, 0.13, this.fx)); o.frequency.exponentialRampToValueAtTime(860 * pitch, at + 0.09); }
+  /** Thins the music out over `seconds`, then brings all of it back in one go. Works on any song. */
+  drop(seconds: number) { if (!this.ctx) return; const f = this.sweep.frequency, now = this.ctx.currentTime; f.cancelScheduledValues(now); f.setValueAtTime(20, now); f.exponentialRampToValueAtTime(1900, now + seconds - 0.06); f.setValueAtTime(10, now + seconds); }
+  undrop() { if (this.ctx) { const f = this.sweep.frequency; f.cancelScheduledValues(this.ctx.currentTime); f.setTargetAtTime(10, this.ctx.currentTime, 0.05); } }
+  land(near: number) { if (!this.live()) return; const at = this.ctx!.currentTime; this.sample('deep', at, 0.9 * near, -20, 0.8, 300, 0.4); for (const x of [-40, 0]) this.sample('jet', at + Math.random() * 0.05, 0.42 * near, x, 1, 6000, 0.08); this.sample('jet', at + 1, 0.3 * near, -20, 1.05, 6000, 0.08); }
+  shutter() { if (this.live()) this.sample('shutter', this.ctx!.currentTime, 0.7, 0, 1, 9000); }
   /** Small party noises, close by. `x` is how far to the side. */
   horn(level = 0.5, x = 0) { if (this.live()) this.sample('horn', this.ctx!.currentTime, level, x, 1, 5200, 0.12); }
   bang(level = 0.6, x = 0) { if (this.live()) this.sample('bang', this.ctx!.currentTime, level, x, 1, 6000, 0.1); }

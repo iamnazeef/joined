@@ -6,9 +6,10 @@ import { TRACKS } from '../audio/tracks';
 import type { Songs } from '../audio/songs';
 import { icons } from './icons';
 
+export interface BoothActions { props: { id: string; label: string }[]; poses: { id: string; label: string }[]; prop(id: string): void; pose(id: string): void; shoot(): void; done(): void }
 export interface Actions {
   look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
-  kiosk(k: KioskSpec, option: string): void; interact(): void; drop(): void; use(): void; sound(s: Sound): void; photo(): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; drop(): void; use(): void; conga(): void; booth: BoothActions; sound(s: Sound): void; photo(): void;
 }
 type Kid = Node | string | null | undefined | false;
 /** Tiny element builder. Text goes in as text, never as markup. */
@@ -55,7 +56,7 @@ export class UI {
     const host = h('button', { class: 'round', id: 'hostbtn', icon: 'host', 'aria-label': 'Host desk', onclick: () => this.sheetId === 'host' ? this.close() : this.host() });
     const photo = h('button', { class: 'round', id: 'photobtn', icon: 'camera', 'aria-label': 'Take a photo', onclick: () => this.act.photo() });
     this.reacts = h('div', { id: 'reacts', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Reactions' }, ...REACTIONS.map((r, i) => h('button', { 'aria-label': `React ${r}`, title: `Key ${i + 1}`, onclick: () => this.act.react(r) }, r)));
-    this.dances = h('div', { id: 'dances', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Emotes' }, ...EMOTES.map(e => h('button', { class: 'chip', onclick: () => { this.act.emote(e.id); if (innerWidth < 760) this.trays(); } }, e.label)));
+    this.dances = h('div', { id: 'dances', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Emotes' }, ...EMOTES.map(e => h('button', { class: 'chip', onclick: () => { this.act.emote(e.id); if (innerWidth < 760) this.trays(); } }, e.label)), h('button', { class: 'chip wide', id: 'congabtn', onclick: () => { this.trays(); this.act.conga(); } }, 'Start a conga line'));
     this.reactBtn = h('button', { class: 'round', id: 'reactbtn', icon: 'react', 'aria-label': 'Reactions', 'aria-expanded': false, onclick: () => this.trays('reacts') });
     this.danceBtn = h('button', { class: 'round', id: 'dancebtn', icon: 'dance', 'aria-label': 'Dance and emotes', 'aria-expanded': false, onclick: () => this.trays('dances') });
     this.near.addEventListener('click', () => this.act.interact());
@@ -104,7 +105,18 @@ export class UI {
     }
     this.open('kiosk', k.name, k.line, h('div', { class: 'row' }, ...k.options.map(o => h('button', { class: 'btn', onclick: () => { this.act.kiosk(k, o.id); if (k.action !== 'rocket') this.close(); } }, o.label))));
   }
-  photo(url: string) { this.open('photo', 'Your photo', '', h('img', { src: url, alt: 'You in the park with the city behind' }), h('p', { style: 'margin-top:10px' }, 'Press and hold the picture to save it. On a computer, right-click it.')); }
+  /** Clear the walking controls away for something that needs the whole screen, or bring them back with `null`. */
+  stage(el: HTMLElement | null) { this.trays(); if (el) this.close(); this.hud?.classList.toggle('away', !!el); this.panel?.remove(); this.panel = el; if (el) this.root.append(el); }
+  private panel: HTMLElement | null = null;
+  boothPanel() {
+    const b = this.act.booth, group = (label: string, items: { id: string; label: string }[], pick: (id: string) => void) => { const row = h('div', { class: 'strip', role: 'radiogroup', 'aria-label': label }), chips = items.map((o, i) => h('button', { class: 'chip', role: 'radio', 'aria-checked': i === 0, onclick: () => { chips.forEach((c, j) => c.setAttribute('aria-checked', String(j === i))); pick(o.id); } }, o.label)); row.append(...chips); return h('div', {}, h('span', { class: 'label' }, label), row); };
+    this.stage(h('div', { id: 'booth' }, group('Props', b.props, b.prop), group('Pose', b.poses, b.pose), h('div', { class: 'row' }, h('button', { class: 'btn main', id: 'shoot', onclick: () => b.shoot() }, 'Take the photo'), h('button', { class: 'btn', id: 'boothdone', onclick: () => b.done() }, 'Done'))));
+  }
+  result(score: number, top: number, best: number, crowned: boolean, champion: { name: string; score: number } | null, again: () => void) {
+    this.open('score', crowned ? 'The crown is yours' : 'Nice moves', crowned ? 'It stays on until somebody beats your score.' : champion ? `${champion.name} holds the crown with ${champion.score.toLocaleString('en')}.` : 'Land a few moves on the beat to win the crown.',
+      h('p', { class: 'tally' }, h('b', {}, score.toLocaleString('en')), h('span', {}, `of ${top.toLocaleString('en')}. Longest run: ${best}.`)), h('div', { class: 'row' }, h('button', { class: 'btn main', id: 'again', onclick: () => { this.close(); again(); } }, 'Dance again'), h('button', { class: 'btn', onclick: () => this.close() }, 'Done')));
+  }
+  photo(url: string) { this.open('photo', 'Your photo', '', h('img', { src: url, alt: 'Your photo from the park' }), h('p', { style: 'margin-top:10px' }, 'Press and hold the picture to save it. On a computer, right-click it.')); }
 
   private added = ''; private taps: number[] = []; private late = false;
   /** Counts taps on the beat, and settles on a tempo once there are enough of them. */
@@ -146,7 +158,8 @@ export class UI {
     this.open('host', 'Host desk', 'You run the night from here.',
       h('section', {}, h('h3', {}, 'Countdown'), h('div', { class: 'row' }, ...s.event.moments.map(m => chip('m-' + m.id, m.label, st.moment === m.id && !st.rehearsalAt, () => go({ type: 'moment', id: m.id })))),
         h('div', { class: 'row' }, h('button', { class: 'btn main', 'data-k': 'r15', onclick: () => { go({ type: 'rehearse', seconds: 15 }); this.close(); } }, 'Rehearse midnight'), !!st.rehearsalAt && h('button', { class: 'btn', 'data-k': 'rx', onclick: () => go({ type: 'endRehearsal' }) }, 'Stop rehearsal'))),
-      h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti'), h('button', { class: 'btn', 'data-k': 'toast', onclick: () => { go({ type: 'toast', text: 'Raise a glass, everyone.' }); this.close(); } }, 'Toast')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
+      h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
+      h('section', {}, h('h3', {}, 'Dance floor'), h('div', { class: 'row' }, h('button', { class: 'btn main', 'data-k': 'drop', onclick: () => { go({ type: 'drop' }); this.close(); } }, 'The Drop'), h('button', { class: 'btn', 'data-k': 'toast', onclick: () => { go({ type: 'toast', text: 'Raise a glass, everyone.' }); this.close(); } }, 'Toast'))),
       this.playlist(),
       h('section', {}, h('h3', {}, 'Park music'), h('div', { class: 'songs' }, ...s.event.setList.map(id => { const t = TRACKS.find(x => x.id === id)!, on = st.track === id && st.playing; return h('button', { 'data-k': 't-' + id, 'aria-pressed': on, onclick: () => go({ type: 'music', track: id, playing: !on }) }, h('span', { class: on ? 'on' : '', icon: on ? 'pause' : 'play' }), h('span', {}, h('b', {}, t.title), h('small', {}, t.note))); })),
         this.slider('music', 'Music volume')),

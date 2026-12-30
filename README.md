@@ -23,6 +23,11 @@ npm run dev
 - Eight reactions that pop up over your head, twelve emotes and dances, and a jump. Q or the button on the right puts down whatever you are holding.
 - Ten skateboards and electric scooters are left around the park, some of them tucked away (`src/world/rides.ts`). They steer and roll rather than strafe, stay where you leave them, and are plain data with a `rider`, ready to share in phase 2.
 - The dance floor (`src/show/party.ts`) has a mirror ball, moving beams and a net of balloons that drops at midnight. The Party Table hands out confetti poppers and horns (R uses what you hold), and ten seconds after midnight everyone is offered a glass for a toast.
+- The Drop: the host's button thins the music out for a few beats, then smoke jets fire and the whole crowd jumps (`src/show/drop.ts`). Works with any song.
+- Dance challenge on the ringed spot: copy the DJ's moves on the beat with four big buttons or the arrow keys. Rules are in `src/game/dance.ts`; the best score is `SessionState.champion` and wears the crown.
+- Conga line (`src/people/conga.ts`): start one from the dance menu, or join one that passes. It is an ordered list of ids, ready to share in phase 2.
+- Photo booth with 2027 glasses, a gold frame, hats and poses, and wristbands on everyone that change colour together with the music.
+- People in the park carry things from the stalls and stop by to pick up more. Empty hands fill with sparklers and glow sticks as midnight gets close.
 - The sky lawn (`src/world/lawn.ts`): blankets in a dark corner where people lie down together. Lying back brings out faint stars and the odd shooting star. `PlayerState.rest` says which spot someone is on, so real guests can share the blankets in phase 2.
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.

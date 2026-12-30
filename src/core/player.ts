@@ -4,7 +4,9 @@
  */
 export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
 export type Hat = 'none' | 'cone' | 'top' | 'crown';
-export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump' | 'thumka' | 'naagin' | 'kuthu' | 'kaikotti' | 'hook' | 'floss' | 'toast' | 'blow';
+export type Emote = 'wave' | 'cheer' | 'step' | 'bhangra' | 'disco' | 'spin' | 'jump' | 'thumka' | 'naagin' | 'kuthu' | 'kaikotti' | 'hook' | 'floss' | 'toast' | 'blow' | 'bounce' | 'left' | 'right' | 'up' | 'down' | 'star' | 'point' | 'cool';
+/** Things to hold up in the photo booth. */
+export type Prop = 'glasses' | 'frame';
 export type Held = 'none' | 'chai' | 'cocoa' | 'sparkler-gold' | 'sparkler-rose' | 'glow-aqua' | 'glow-pink' | 'glow-lime' | 'popper' | 'horn' | 'fizz';
 export type RideKind = 'board' | 'scooter';
 
@@ -30,6 +32,9 @@ export interface PlayerState {
   /** What they are riding, if anything, and how far they are leaning into the turn. */
   ride?: RideKind | null;
   tilt?: number;
+  /** Their place in a conga line, if they are in one. */
+  conga?: 'lead' | 'follow' | null;
+  prop?: Prop | null;
   emote: Emote | null;
   emoteAt: number;
 }
@@ -45,7 +50,7 @@ export const EMOTES: { id: Emote; label: string }[] = [
   { id: 'kaikotti', label: 'Kaikottikali' }, { id: 'hook', label: 'Hook step' }, { id: 'disco', label: 'Disco' }, { id: 'floss', label: 'Floss' },
 ];
 /** Emotes that keep going until you move. */
-export const LOOPING = new Set<Emote>(['step', 'bhangra', 'disco', 'thumka', 'naagin', 'kuthu', 'kaikotti', 'hook', 'floss']);
+export const LOOPING = new Set<Emote>(['step', 'bhangra', 'disco', 'thumka', 'naagin', 'kuthu', 'kaikotti', 'hook', 'floss', 'bounce', 'star', 'point', 'cool']);
 export const REACTIONS = ['❤️', '🎉', '😂', '😮', '👏', '🔥', '🥳', '✨'];
 
 export function newPlayer(id: string, name: string, look: Look): PlayerState {

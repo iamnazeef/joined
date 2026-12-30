@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { RIDES } from '../world/rides';
+import { FLOOR } from '../world/floor';
+import { show } from '../world/lights';
 import type { Emote, Hat, PlayerState } from '../core/player';
 import { Kit, glowTexture } from '../world/kit';
 
 /** Everyone in the park, drawn together: one draw call per body part however many people there are. */
 const CAP = 72;
-type Part = 'torso' | 'collar' | 'head' | 'face' | 'short' | 'long' | 'curly' | 'bun' | 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'boot' | 'cone' | 'top' | 'crown' | 'cup' | 'stick' | 'glow' | 'fizz' | 'popper' | 'horn' | 'shadow';
+type Part = 'torso' | 'collar' | 'head' | 'face' | 'short' | 'long' | 'curly' | 'bun' | 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'boot' | 'cone' | 'top' | 'crown' | 'cup' | 'stick' | 'glow' | 'band' | 'glasses' | 'frame' | 'fizz' | 'popper' | 'horn' | 'shadow';
+
+/** A chunky seven-bar digit. */
+const BARS: Record<string, string> = { 0: 'abcdef', 2: 'abdeg', 7: 'abc' };
+function digit(k: Kit, d: string, x: number, y: number, z: number, w: number, h: number, t: number, color: string, turn: number) {
+  k.group({ p: [x, y, z], r: [0, turn, 0] }, () => { for (const b of BARS[d] ?? BARS[0]) { if ('adg'.includes(b)) k.box(w, t, t, color, { p: [0, b === 'a' ? h / 2 : b === 'd' ? -h / 2 : 0, 0] }); else k.box(t, h / 2 + t, t, color, { p: ['bc'.includes(b) ? w / 2 : -w / 2, 'bf'.includes(b) ? h / 4 : -h / 4, 0] }); } });
+}
 
 function geometries(): Record<Part, THREE.BufferGeometry> {
   const one = (fn: (k: Kit) => void) => { const k = new Kit(); fn(k); return k.merge(); }, W = '#ffffff';
@@ -30,6 +38,10 @@ function geometries(): Record<Part, THREE.BufferGeometry> {
     crown: one(k => { k.add(new THREE.CylinderGeometry(0.2, 0.19, 0.1, 18, 1, true), '#ffc94f', { p: [0, 0.47, -0.02] }); k.add(new THREE.CylinderGeometry(0.19, 0.2, 0.1, 18, 1, true).scale(-1, 1, 1), '#d79a2b', { p: [0, 0.47, -0.02] }); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; k.add(new THREE.ConeGeometry(0.055, 0.15, 5), '#ffc94f', { p: [Math.sin(a) * 0.19, 0.57, Math.cos(a) * 0.19 - 0.02] }); k.add(new THREE.SphereGeometry(0.024, 6, 5), i % 2 ? '#ff5a7a' : '#5df0dc', { p: [Math.sin(a) * 0.19, 0.655, Math.cos(a) * 0.19 - 0.02] }); } }),
     cup: one(k => { k.add(new THREE.CylinderGeometry(0.075, 0.056, 0.16, 12), W, { p: [0, -0.27, 0.09] }); k.add(new THREE.CylinderGeometry(0.066, 0.066, 0.01, 12), '#7a4326', { p: [0, -0.188, 0.09] }); k.add(new THREE.CylinderGeometry(0.073, 0.066, 0.06, 12), '#e5533d', { p: [0, -0.27, 0.09] }); }),
     stick: one(k => k.add(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 5), '#9a9a9a', { p: [0, -0.32, 0.24], r: [Math.PI / 2 - 0.25, 0, 0] })),
+    band: one(k => k.add(new THREE.TorusGeometry(0.066, 0.02, 6, 14), W, { p: [0, -0.2, 0], r: [Math.PI / 2, 0, 0] })),
+    glasses: one(k => [...'2027'].forEach((d, i) => digit(k, d, (i - 1.5) * 0.126, 0.255, 0.278 - Math.abs(i - 1.5) * 0.014, 0.084, 0.16, 0.021, i % 2 ? '#ffd15c' : '#ff6a3d', (i - 1.5) * 0.1))),
+    // A gold picture frame, held up around the face.
+    frame: one(k => { for (const s of [-1, 1]) { k.box(0.075, 0.98, 0.05, '#e9b244', { p: [s * 0.47, 0.72, 0.36] }); k.box(1.01, s < 0 ? 0.2 : 0.075, 0.05, '#e9b244', { p: [0, s < 0 ? 0.24 : 1.2, 0.36] }); } [...'2027'].forEach((d, i) => digit(k, d, (i - 1.5) * 0.12, 0.24, 0.392, 0.08, 0.13, 0.02, '#4b1f0c', 0)); }),
     // Held upright, like the cup: origin at the hand.
     fizz: one(k => { k.add(lathe([[0, -0.1], [0.045, -0.1], [0.04, -0.09], [0.008, -0.08], [0.008, 0.02], [0.03, 0.05], [0.042, 0.13], [0.038, 0.22]], 12), '#dfeef0'); k.add(new THREE.CylinderGeometry(0.044, 0.026, 0.13, 12), '#ffc55a', { p: [0, 0.115, 0] }); k.add(new THREE.CylinderGeometry(0.044, 0.044, 0.012, 12), '#fff3d2', { p: [0, 0.185, 0] }); }),
     popper: one(k => { k.add(new THREE.CylinderGeometry(0.075, 0.03, 0.24, 14), '#7a4fb0', { p: [0, -0.3, 0.17], r: [Math.PI / 2 - 0.2, 0, 0] }); k.add(new THREE.CylinderGeometry(0.079, 0.074, 0.035, 14), '#ffc94f', { p: [0, -0.278, 0.275], r: [Math.PI / 2 - 0.2, 0, 0] }); }),
@@ -57,6 +69,14 @@ function emotePose(p: Pose, e: Emote, t: number, b: number) {
     case 'spin': { const u = Math.min(t / 1.7, 1), q = u * u * (3 - 2 * u); p.spin = q * PI * 4; const o = sin(u * PI); p.aL = p.aR = [0.1, 0.2 + o * 1.35]; p.eL = p.eR = 0.2; p.y = o * 0.1; p.kL = o * 0.9; p.lL = -o * 0.5; p.headX = -0.1 * o; break; }
     case 'toast': { const up = Math.min(1, t / 0.35), sip = t > 2 ? Math.min(1, (t - 2) / 0.35) : 0; p.aR = [0.75 + up * 1.15 - sip * 0.95, 0.12 + up * 0.1 - sip * 0.3]; p.eR = 0.95 - up * 0.6 + sip * 1.6; p.headX = -0.2 * up; p.lean = -0.04; break; }
     case 'blow': p.aR = [1.0, -0.35]; p.eR = 1.55; p.lean = t < 0.9 ? 0.16 : 0; p.headX = t < 0.9 ? -0.1 : 0; break;
+    // Everyone off the ground together, once a beat.
+    case 'bounce': { const u = abs(sin(beat)), s = sin(beat * 2); p.y = u * 0.34; p.aR = [0.25, 2.5 + s * 0.22]; p.aL = [0.3, 2.2 - s * 0.3]; p.eR = p.eL = 0.35; p.kL = p.kR = 0.7 * (1 - u); p.lL = p.lR = -p.kL * 0.5; p.headX = -0.18; p.roll = sin(beat / 2) * 0.07; break; }
+    case 'left': case 'right': { const q = hit(t), s = e === 'left' ? 1 : -1; p.sway = s * 0.26 * q; p.roll = -s * 0.34 * q; const out: [number, number] = [0.1, 0.16 + 1.5 * q], tuck: [number, number] = [0.7 * q, 0.2]; p.aL = s > 0 ? out : tuck; p.aR = s > 0 ? tuck : out; p.eL = s > 0 ? 0.1 : 0.25 + 1.5 * q; p.eR = s > 0 ? 0.25 + 1.5 * q : 0.1; p.splay = 0.03 + 0.2 * q; p.headZ = s * 0.2 * q; break; }
+    case 'up': { const q = hit(t); p.y = 0.16 * q; p.aL = p.aR = [0.15, 0.16 + 2.55 * q]; p.eL = p.eR = 0.15; p.headX = -0.25 * q; break; }
+    case 'down': { const q = hit(t); p.y = -0.2 * q; p.kL = p.kR = 1.5 * q; p.lL = p.lR = -0.85 * q; p.splay = 0.03 + 0.14 * q; p.lean = 0.3 * q; p.aL = p.aR = [0.9 * q, 0.3]; p.eL = p.eR = 0.25 + 0.5 * q; break; }
+    case 'star': p.aL = p.aR = [0.05, 2.1]; p.eL = p.eR = 0.08; p.splay = 0.32; p.y = -0.03; p.headZ = 0.1; break;
+    case 'point': p.aR = [1.45, 0.12]; p.eR = 0.05; p.aL = [-0.2, 0.8]; p.eL = 1.75; p.lean = 0.08; p.roll = 0.08; p.headZ = -0.14; p.kL = 0.3; p.lL = -0.18; break;
+    case 'cool': p.aL = [0.72, -0.12]; p.aR = [0.88, -0.12]; p.eL = p.eR = 1.5; p.lean = -0.07; p.headX = -0.08; p.headZ = 0.12; p.splay = 0.12; p.twist = 0.18; break;
     // Hips lead and one hand flicks high, changing sides every four beats.
     case 'thumka': { const s = sin(beat), left = Math.floor(b / 4) % 2 ? -1 : 1, hi: [number, number] = [0.35, 2.0 + sin(beat * 2) * 0.22], hip: [number, number] = [-0.25, 0.8]; p.sway = s * 0.17; p.roll = -s * 0.2; p.twist = left * 0.3 + s * 0.16; p.aR = left > 0 ? hi : hip; p.aL = left > 0 ? hip : hi; p.eR = left > 0 ? 0.55 + s * 0.3 : 1.8; p.eL = left > 0 ? 1.8 : 0.55 - s * 0.3; p.kL = Math.max(0, s) * 0.75; p.lL = -p.kL * 0.5; p.kR = Math.max(0, -s) * 0.75; p.lR = -p.kR * 0.5; p.headZ = s * 0.2; p.y = -0.04; break; }
     // Hands joined over the head like a snake's hood, the whole body weaving under them.
@@ -71,7 +91,9 @@ function emotePose(p: Pose, e: Emote, t: number, b: number) {
     case 'floss': { const s = sin(beat * 2), front = Math.floor(b + 0.25) % 2 ? 0.45 : -0.45; p.sway = -s * 0.15; p.roll = s * 0.08; p.aL = [front, 0.12 + s * 0.72]; p.aR = [-front, 0.12 - s * 0.72]; p.eL = p.eR = 0.06; p.kL = 0.2 + Math.max(0, -s) * 0.3; p.kR = 0.2 + Math.max(0, s) * 0.3; p.lL = -p.kL * 0.5; p.lR = -p.kR * 0.5; p.y = -0.03; p.splay = 0.1; break; }
   }
 }
-export const EMOTE_LENGTH: Partial<Record<Emote, number>> = { wave: 2.4, cheer: 2.6, jump: 0.62, spin: 1.7, toast: 3.4, blow: 1.3 };
+/** In fast, held a moment, out again. */
+function hit(t: number) { return Math.min(1, t / 0.09) * Math.max(0, Math.min(1, (0.58 - t) / 0.22)); }
+export const EMOTE_LENGTH: Partial<Record<Emote, number>> = { wave: 2.4, cheer: 2.6, jump: 0.62, spin: 1.7, toast: 3.4, blow: 1.3, left: 0.6, right: 0.6, up: 0.6, down: 0.6 };
 
 const HATS: Hat[] = ['cone', 'top', 'crown'];
 const GLOW: Record<string, string> = { 'glow-aqua': '#5df0dc', 'glow-pink': '#ff6fb0', 'glow-lime': '#c5f25a' };
@@ -97,9 +119,10 @@ export class Crowd {
     shade.alphaMap = glowTexture(); shade.map = null; shade.opacity = 0.85; shade.polygonOffset = true; shade.polygonOffsetFactor = -2;
     for (const [name, geo] of Object.entries(geometries()) as [Part, THREE.BufferGeometry][]) {
       const two = ['upperArm', 'foreArm', 'hand', 'thigh', 'shin', 'boot'].includes(name);
-      const mesh = new THREE.InstancedMesh(geo, name === 'shadow' ? shade : name === 'glow' ? basic : lambert, CAP * (two ? 2 : 1));
+      const mesh = new THREE.InstancedMesh(geo, name === 'shadow' ? shade : name === 'glow' || name === 'band' ? basic : lambert, CAP * (two ? 2 : 1));
       mesh.frustumCulled = false; if (name !== 'shadow') mesh.setColorAt(0, new THREE.Color()); this.mesh[name] = mesh; this.group.add(mesh);
     }
+    const lg = new THREE.BufferGeometry(); for (const n of ['position', 'color']) lg.setAttribute(n, new THREE.BufferAttribute(new Float32Array(CAP * 6), 3)); this.lights.geometry = lg; this.lights.material = new THREE.PointsMaterial({ size: 0.62, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); this.lights.frustumCulled = false; this.group.add(this.lights);
   }
   private c = new THREE.Color();
   private put(part: Part, m: THREE.Matrix4, color?: string) {
@@ -112,10 +135,20 @@ export class Crowd {
     this.b.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YZX')), this.one); return out.multiplyMatrices(parent, this.b);
   }
 
+  /** How hard the wristbands glow, for a drop or a quiet moment. */
+  thrill = 0; private w = new THREE.Color(); private lights = new THREE.Points(); private lit = 0;
+  /** Every wristband shows the same colour and changes on the bar. They burn brightest by the dance floor. */
+  private wrist(s: PlayerState, beat: number) {
+    const near = Math.max(0, 1 - Math.max(0, Math.hypot(s.x - FLOOR.x, s.z - FLOOR.z) - 9) / 45), t = ((Math.floor(beat / 4) * 0.21) % 1) * 3, i = Math.floor(t), c = [show.uA.value, show.uB.value, show.uC.value];
+    return this.w.copy(c[i % 3]).lerp(c[(i + 1) % 3], t - i).multiplyScalar(Math.min(1, (0.3 + 0.7 * Math.exp(-2.6 * (beat % 1))) * (0.35 + 0.65 * near) + this.thrill * 0.6));
+  }
+  private shine(at: THREE.Vector3, c: THREE.Color, k: number) { const g = this.lights.geometry; if (this.lit >= CAP * 2) return; g.attributes.position.setXYZ(this.lit, at.x, at.y, at.z); g.attributes.color.setXYZ(this.lit++, c.r * k, c.g * k, c.b * k); }
+
   /** @param now seconds @param beat beats since the music began */
   update(people: Iterable<PlayerState>, now: number, beat: number, dt: number) {
-    for (const k in this.mesh) this.count[k as Part] = 0;
+    for (const k in this.mesh) this.count[k as Part] = 0; this.lit = 0;
     for (const p of people) this.draw(p, now, beat, dt);
+    const g = this.lights.geometry; g.setDrawRange(0, this.lit); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
     this.left = this.left.filter(l => now < l.until);
     for (const l of this.left) { if (l.held === 'fizz' || l.held === 'popper' || l.held === 'horn') { this.put(l.held, this.b.makeTranslation(0, l.held === 'fizz' ? 0.15 : 0.37, 0).premultiply(l.at)); continue; } const cup = l.held === 'chai' || l.held === 'cocoa', m = this.b.makeTranslation(0, cup ? 0.35 : l.held.startsWith('glow') ? 0.085 : 0.03, 0).premultiply(l.at); if (!cup) m.multiply(this.a.makeRotationX(l.held.startsWith('glow') ? 0.2 : 0.25)).multiply(this.a.makeTranslation(0, l.held.startsWith('glow') ? 0.31 : 0.32, 0)); this.put(cup ? 'cup' : l.held.startsWith('glow') ? 'glow' : 'stick', m, cup ? '#fff1dc' : GLOW[l.held]); }
     for (const k in this.mesh) { const m = this.mesh[k as Part]; m.count = Math.min(this.count[k as Part], m.instanceMatrix.count); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
@@ -130,9 +163,11 @@ export class Crowd {
     w.aL = [-sw * 0.62 * g, 0.16 + breathe * 0.015]; w.aR = [sw * 0.62 * g, 0.16 + breathe * 0.015]; w.eL = w.eR = 0.25 + 0.5 * g + run * 0.6; w.lean = (0.06 + run * 0.12) * g; w.y = abs(cos(st.walk)) * 0.045 * g + breathe * 0.006; w.twist = sw * 0.12 * g;
     if (s.ride === 'scooter') { w.aL = w.aR = [0.98, -0.02]; w.eL = w.eR = 0.12; w.lL = -0.2; w.kL = 0.16; w.lR = 0.22; w.kR = 0.1; w.lean = 0.05; }
     if (s.ride === 'board') { const push = Math.min(1, s.speed / 9), bob = sin(now * 5) * 0.03 * push; w.splay = 0.27; w.kL = w.kR = 0.3 + push * 0.35 + bob; w.lL = w.lR = -w.kL * 0.5; w.y = -0.05 - push * 0.05; w.aL = [0.15, 0.75 + push * 0.35 + bob * 2]; w.aR = [0.1, 0.6 + push * 0.3 - bob * 2]; w.eL = w.eR = 0.4; w.headY = -1.05; w.lean = 0.1 + push * 0.08; }
+    if (s.conga) { const kick = Math.floor(beat) % 4 === 3 ? sin((beat % 1) * PI) : 0, side = Math.floor(beat / 4) % 2; w.sway = sin(beat * PI) * 0.09; w.roll = -sin(beat * PI) * 0.1; if (side) { w.lL = -0.95 * kick + w.lL * (1 - kick); } else w.lR = -0.95 * kick + w.lR * (1 - kick); if (s.conga === 'follow') { w.aL = w.aR = [1.28, -0.04]; w.eL = w.eR = 0.12; } else { w.aL = [0.2, 2.2 + sin(beat * PI) * 0.3]; w.aR = [0.2, 2.2 - sin(beat * PI) * 0.3]; } }
     if (s.held !== 'none') { const up = s.held.startsWith('glow'); w.aR = up ? [2.2 + sin(beat * PI) * 0.25, 0.25 + sin(beat * PI) * 0.2] : [0.75, 0.12]; w.eR = up ? 0.35 : 0.95; }
     if (s.emote) { const keep = w.aR; emotePose(w, s.emote, now - s.emoteAt, beat); if (s.held.startsWith('glow') && w.aR === keep) w.aR = [2.2, 0.3]; if ((s.held === 'chai' || s.held === 'cocoa' || s.held === 'fizz') && s.emote !== 'cheer' && s.emote !== 'toast') { w.aR = [0.75, 0.12]; w.eR = 0.95; } } // nobody dances their drink onto the floor
     if (s.rest != null) { Object.assign(w, rest()); w.aL = [-0.1, 0.42]; w.eL = 0.35; w.aR = s.held === 'none' ? [0.55, 0.3] : [0.5, 0.4]; w.eR = s.held === 'none' ? 1.7 : 1.0; w.headX = 0.12; w.y = breathe * 0.004; if (s.rest % 3 !== 1) { w.lR = -0.75; w.kR = 1.45; } }
+    if (s.prop === 'frame') { w.aL = w.aR = [1.15, 0.72]; w.eL = w.eR = 0.75; }
     // Ease between poses so nothing snaps.
     const k = Math.min(1, dt * 16), P = st.pose; for (const key in P) { const kk = key as keyof Pose, to = w[kk]; if (Array.isArray(to)) { const f = P[kk] as [number, number]; f[0] += (to[0] - f[0]) * k; f[1] += (to[1] - f[1]) * k; } else (P as unknown as Record<string, number>)[kk] = kk === 'spin' ? to as number : (P[kk] as number) + ((to as number) - (P[kk] as number)) * k; }
 
@@ -147,10 +182,12 @@ export class Crowd {
     const head = this.joint(M(), torso, 0, 0.6, 0, P.headX - P.lean, P.headY - P.twist * 0.5, P.headZ);
     this.put('head', head, L.skin); this.put('face', head); this.put(L.hair, head, L.hairColor);
     if (s.hat !== 'none' && HATS.includes(s.hat)) this.put(s.hat as Part, head);
+    if (s.prop) this.put(s.prop, s.prop === 'frame' ? torso : head, '#ffffff');
     for (const side of [-1, 1] as const) { // -1 is the person's right
       const [f, o] = side < 0 ? P.aR : P.aL, el = side < 0 ? P.eR : P.eL;
       const arm = this.joint(M(), torso, side * 0.235, 0.46, 0, -f, 0, side * o); this.put('upperArm', arm, L.coat);
       const fore = this.joint(M(), arm, 0, -0.26, 0, -el, 0, 0); this.put('foreArm', fore, L.coat); this.put('hand', fore, L.skin);
+      if (side > 0) { this.put('band', fore, '#' + this.wrist(s, beat).getHexString()); this.v.set(0, -0.2, 0).applyMatrix4(fore); this.shine(this.v, this.w, 0.5); }
       if (side < 0) this.hold(s, fore, P.spin + st.turn);
       const [l, kn] = side < 0 ? [P.lR, P.kR] : [P.lL, P.kL];
       const thigh = this.joint(M(), hips, side * 0.115, 0, 0, l, 0, side * P.splay); this.put('thigh', thigh, trousers);
@@ -165,7 +202,7 @@ export class Crowd {
       this.v.set(0, -0.27, 0.05).applyMatrix4(fore); const { x, y, z } = this.v; this.put('cup', this.b.makeRotationY(s.heading + spin).setPosition(x, y, z).multiply(this.a.makeTranslation(0, 0.27, -0.03)), '#fff1dc'); }
     else if (s.held === 'fizz') { this.v.set(0, -0.27, 0.05).applyMatrix4(fore); const { x, y, z } = this.v; this.put('fizz', this.b.makeRotationY(s.heading + spin).setPosition(x, y, z)); }
     else if (s.held === 'popper' || s.held === 'horn') { this.put(s.held, fore); an?.hand.set(0, -0.28, 0.32).applyMatrix4(fore); }
-    else if (s.held.startsWith('sparkler')) { this.put('stick', fore); an?.hand.set(0, -0.38, 0.48).applyMatrix4(fore); }
+    else if (s.held.startsWith('sparkler')) { this.put('stick', fore); an?.hand.set(0, -0.38, 0.48).applyMatrix4(fore); if (an && s.id !== 'me') this.shine(an.hand, this.w.set(s.held === 'sparkler-rose' ? '#ff8fb4' : '#ffd27a'), 0.75 + Math.random() * 0.35); }
     else if (GLOW[s.held]) this.put('glow', fore, GLOW[s.held]);
   }
 }

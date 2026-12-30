@@ -5,6 +5,9 @@ export const STAGE = { x: -39, z: 24 };
 /** The dance floor in front of the stage, and the height of the frame over it. */
 export const FLOOR = { x: STAGE.x + 3, z: STAGE.z, half: 6.5 }, TOP = 6.6;
 
+/** Where you stand for the dance challenge. */
+export const SPOT = { x: -33.4, z: STAGE.z + 0.4 };
+
 /** The frame that holds it all up. */
 export function buildFrame(lit: Kit, bulbs: Bulbs, solids: { x: number; z: number; r: number }[]) {
   const h = FLOOR.half + 0.3, steel = '#6d8a8f';

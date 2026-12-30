@@ -20,3 +20,5 @@ The first group was taken from the [ESC-50](https://github.com/karolpiczak/ESC-5
 | `bang-1`, `bang-2` | [Balloon Burst](https://bigsoundbank.com/balloon-burst-s0551.html) | Joseph Sardin, BigSoundBank |
 | `bang-3` | [Champagne Cork](https://bigsoundbank.com/champagne-cork-s0211.html) | Joseph Sardin, BigSoundBank |
 | `roll` | [Trash Can Rolling on a Road 1](https://bigsoundbank.com/trash-can-rolling-on-a-road-1-s1287.html), evened out and looped | Joseph Sardin, BigSoundBank |
+| `jet` | [Hiss of Steam Train 3](https://bigsoundbank.com/hiss-of-steam-train-3-s3011.html) | Joseph Sardin, BigSoundBank |
+| `shutter` | [Camera](https://bigsoundbank.com/camera-s0011.html) | Joseph Sardin, BigSoundBank |
