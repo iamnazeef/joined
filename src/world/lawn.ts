@@ -32,26 +32,19 @@ export function fingerpost(lit: Kit, group: THREE.Group, x: number, z: number, a
 
 /** Stars too faint to see until you lie back and let your eyes adjust, and the odd shooting star. */
 export class DeepSky {
-  readonly group = new THREE.Group(); private gain: { value: number }; private stars: THREE.Points; private band: THREE.Mesh; private bandGain = { value: 0 }; private mix = 0; private next = 14;
+  readonly group = new THREE.Group(); private gain: { value: number }; private stars: THREE.Points; private mix = 0; private next = 14;
   private streaks: { mesh: THREE.Mesh; from: THREE.Vector3; way: THREE.Vector3; born: number; life: number }[] = [];
   /** Called each time a shooting star crosses while someone is lying down. */
   onStreak = () => {};
   constructor(count: number, random: () => number) {
-    const b = new Bulbs(), tilt = new THREE.Euler(0.5, 0.4, 0.75), v = new THREE.Vector3(), tint = ['#cfe2ff', '#ffffff', '#ffe6c8', '#dfeaff', '#ffd2b0'];
+    const b = new Bulbs(), v = new THREE.Vector3(), tint = ['#cfe2ff', '#ffffff', '#ffe6c8', '#dfeaff', '#ffd2b0'];
     for (let i = 0; i < count; i++) {
-      const milky = i % 5 < 3, a = random() * 6.283, h = milky ? (random() + random() + random() - 1.5) * 0.36 : random() * 2 - 1, q = Math.sqrt(1 - h * h); v.set(Math.cos(a) * q, h, Math.sin(a) * q); if (milky) v.applyEuler(tilt); if (v.y < 0.12) v.y = Math.abs(v.y) + 0.12; v.setLength(840);
-      b.add(v, tint[i % 5], milky ? 1.7 + random() ** 3 * 3.4 : 2.2 + random() ** 4 * 9, 0, random());
+      // Spread evenly from just above the horizon to straight up.
+      const a = random() * 6.283, h = 0.12 + random() * 0.88, q = Math.sqrt(1 - h * h); v.set(Math.cos(a) * q, h, Math.sin(a) * q).setLength(840);
+      b.add(v, tint[i % 5], 1.7 + random() ** 5 * 10, 0, random());
     }
     this.stars = b.build(glowTexture(), -2); this.stars.frustumCulled = false; this.stars.renderOrder = -8; const mat = this.stars.material as THREE.ShaderMaterial; this.gain = mat.uniforms.uGain;
-    this.band = new THREE.Mesh(new THREE.SphereGeometry(860, 40, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uGain: this.bandGain, uAxis: { value: new THREE.Vector3(0, 1, 0).applyEuler(tilt) } },
-      vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform float uGain; uniform vec3 uAxis; varying vec3 vP; float h3(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-        float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
-        void main(){ vec3 d=normalize(vP); float a=dot(d,uAxis), n=n3(d*6.+9.)*.34+n3(d*15.)*.3+n3(d*37.)*.2+n3(d*80.)*.16; float glow=exp(-a*a*34.)*(.35+.65*smoothstep(.3,.7,n)), dust=smoothstep(.45,.62,n3(d*9.+3.)*.6+n3(d*24.)*.4)*exp(-pow(a*11.+(n-.5)*1.6,2.));
-          vec3 c=mix(vec3(.22,.29,.46),vec3(.40,.37,.42),exp(-a*a*120.))*glow*(1.-.8*dust)*smoothstep(.05,.4,d.y); gl_FragColor=vec4(c*uGain*.15,1.);
-          #include <colorspace_fragment>
-        }` }));
-    this.band.renderOrder = -9; this.band.frustumCulled = false; this.group.add(this.band, this.stars);
+    this.group.add(this.stars);
     for (let i = 0; i < 2; i++) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array([1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]), 3)); g.setIndex([0, 1, 2, 1, 3, 2]);
       const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = -7; this.group.add(mesh); this.streaks.push({ mesh, from: new THREE.Vector3(), way: new THREE.Vector3(), born: -9, life: 1 });
@@ -59,7 +52,7 @@ export class DeepSky {
   }
   private side = new THREE.Vector3(); private head = new THREE.Vector3(); private tail = new THREE.Vector3();
   update(dt: number, now: number, lying: boolean, yaw: number) {
-    this.mix += ((lying ? 1 : 0) - this.mix) * Math.min(1, dt * (lying ? 0.7 : 2)); this.gain.value = this.mix; this.bandGain.value = this.mix; this.stars.visible = this.band.visible = this.mix > 0.01;
+    this.mix += ((lying ? 1 : 0) - this.mix) * Math.min(1, dt * (lying ? 0.7 : 2)); this.gain.value = this.mix; this.stars.visible = this.mix > 0.01;
     if (lying && this.next - now > 9) this.next = now + 5;
     if (now > this.next) {
       this.next = now + (lying ? 7 + Math.random() * 9 : 30 + Math.random() * 40); const s = this.streaks.find(s => !s.mesh.visible);
