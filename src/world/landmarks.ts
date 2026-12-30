@@ -2,59 +2,6 @@ import * as THREE from 'three';
 import { Kit, glowTexture, reflected } from './kit';
 import { Bulbs, TURN, power, show, showGLSL } from './lights';
 
-/** Steel arch bridge with four stone pylons, side-on to the park. */
-export const BRIDGE = { from: new THREE.Vector3(150, 0, -92), to: new THREE.Vector3(20, 0, -150), deck: 11 };
-
-export function buildBridge() {
-  const group = new THREE.Group(), kit = new Kit(), bulbs = new Bulbs();
-  const L = BRIDGE.from.distanceTo(BRIDGE.to), D = BRIDGE.deck, half = L / 2, N = 26, W = 4.5;
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const A = half * 0.8;
-  const upper = (x: number) => 15 + 31 * (1 - (x / A) ** 2), lower = (x: number) => 1 + 38 * (1 - (x / A) ** 2);
-  for (const z of [-W, W]) for (let i = 0; i < N; i++) {
-    const x0 = -A + (2 * A * i) / N, x1 = -A + (2 * A * (i + 1)) / N, xm = (x0 + x1) / 2;
-    const steel = z > 0 ? '#5d8a90' : '#33565d';
-    kit.beam(v(x0, upper(x0), z), v(x1, upper(x1), z), 1, steel);
-    kit.beam(v(x0, lower(x0), z), v(x1, lower(x1), z), 1.1, steel);
-    kit.beam(v(x0, lower(x0), z), v(x0, upper(x0), z), 0.5, steel);
-    kit.beam(v(x0, i < N / 2 ? upper(x0) : lower(x0), z), v(x1, i < N / 2 ? lower(x1) : upper(x1), z), 0.4, steel);
-    if (lower(x0) > D + 1) kit.beam(v(x0, D, z), v(x0, lower(x0), z), 0.28, '#466f76');
-    for (const x of [x0, xm]) { bulbs.add([x, upper(x) + 0.8, z], '#fff', 4.6, 1, i / N); if (z > 0) bulbs.add([x, lower(x), z + 0.6], '#fff', 3, 0.8, i / N + 0.3); }
-    if (z > 0) for (const x of [x0]) kit.beam(v(x, upper(x), -W), v(x, upper(x), W), 0.35, '#33565d');
-  }
-  kit.box(L + 60, 1.1, W * 2 + 3, '#2b4a52', { p: [0, D, 0] });
-  kit.box(L + 60, 0.35, 0.3, '#f0b27c', { p: [0, D + 0.8, W + 1.4] });
-  for (const x of [-A - 3, A + 3]) for (const z of [-W - 2, W + 2]) {
-    const c = z > 0 ? '#d9a883' : '#8f6e5b';
-    kit.box(6.5, 28, 4, c, { p: [x, 12, z] }); kit.box(7.6, 1.3, 5, '#f0c39c', { p: [x, 19, z] }); kit.box(5, 5, 3.4, c, { p: [x, 28, z] }); kit.box(6, 0.9, 4.2, '#f0c39c', { p: [x, 31, z] });
-    bulbs.add([x, 33, z], '#ffd9a0', 7); bulbs.add([x, 13, z + 3], '#ff9d5c', 13);
-  }
-  for (let x = -L / 2 - 28; x < L / 2 + 28; x += 6) { kit.box(1.4, 14, 5, '#1f3c44', { p: [Math.abs(x) > A + 6 ? x : A + 9, D - 7, 0] }); bulbs.add([x, D + 2.6, W + 1], '#ffd09a', 3.4); }
-  const steelwork = new THREE.MeshBasicMaterial({ fog: false, vertexColors: true });
-  group.add(kit.mesh(steelwork), bulbs.build(glowTexture(), TURN.bridge));
-
-  // Traffic: head and tail lights sliding along the deck.
-  const cars = 34, g = new THREE.BufferGeometry(), pos = new Float32Array(cars * 3), col = new Float32Array(cars * 3), seeds = Array.from({ length: cars }, (_, i) => ({ u: (i * 0.618) % 1, dir: i % 2 ? 1 : -1, sp: 0.03 + ((i * 7) % 5) * 0.004 }));
-  seeds.forEach((c, i) => new THREE.Color(c.dir > 0 ? '#ff5a3c' : '#fff0c8').toArray(col, i * 3));
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const traffic = new THREE.Points(g, new THREE.PointsMaterial({ fog: false, size: 3, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  traffic.frustumCulled = false; group.add(traffic);
-
-  group.position.copy(BRIDGE.from).add(BRIDGE.to).multiplyScalar(0.5);
-  const d = BRIDGE.to.clone().sub(BRIDGE.from); group.rotation.y = Math.atan2(-d.z, d.x) + Math.PI;
-  reflected(group);
-  return {
-    group,
-    update(t: number) {
-      const on = power(TURN.bridge); steelwork.color.setScalar(0.03 + 0.8 * Math.min(on, 1.25)); traffic.visible = on > 0.5;
-      seeds.forEach((c, i) => { let u = (c.u + t * c.sp) % 1; if (c.dir < 0) u = 1 - u; pos[i * 3] = (u - 0.5) * (L + 50); pos[i * 3 + 1] = D + 1.2; pos[i * 3 + 2] = c.dir * 2.4; });
-      g.attributes.position.needsUpdate = true;
-    },
-    /** World point along the deck edge facing the park. u runs 0 to 1. */
-    deckPoint(u: number, out = new THREE.Vector3()) { return group.localToWorld(out.set((u - 0.5) * A * 1.9, D - 0.5, W + 1.8)); },
-  };
-}
-
 export function buildWheel() {
   const R = 27, C = 32, group = new THREE.Group(), turn = new THREE.Group(), kit = new Kit(), rim = new Kit(), bulbs = new Bulbs(), hub = new Bulbs();
   const steel = '#6d9aa0';
@@ -90,7 +37,9 @@ export function buildWheel() {
     const a = -t * 0.035; turn.rotation.z = a;
     for (let i = 0; i < N; i++) { const b = a + i / N * Math.PI * 2; cabins.setMatrixAt(i, m.makeTranslation(Math.cos(b) * (R + 1.8), C + Math.sin(b) * (R + 1.8), 0)); }
     cabins.instanceMatrix.needsUpdate = true;
-  } };
+  },
+  /** World point on the lower half of the rim, for sparks to pour from. u runs 0 to 1. */
+  rimPoint(u: number, out = new THREE.Vector3()) { const a = Math.PI * (1.04 + 0.92 * u); return group.localToWorld(out.set(Math.cos(a) * (R + 1), C + Math.sin(a) * (R + 1), 3)); } };
 }
 
 /** World position of the wheel's hub, for anything that wants to look at it. */
@@ -159,12 +108,16 @@ export function buildScreen(o: { x: number; y: number; z: number; w: number; h: 
   const x = c.getContext('2d')!, tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshBasicMaterial({ fog: false, map: tex })); mesh.position.set(o.x, o.y, o.z);
   reflected(mesh); let last = '';
-  return { mesh, update() { mesh.material.color.setScalar(Math.min(1, power(4))); }, draw(top: string, big: string, bg: string, ink: string) {
+  return { mesh, update() { mesh.material.color.setScalar(Math.min(1, power(3))); }, draw(top: string, big: string, bg: string, ink: string) {
     const key = top + big + bg; if (key === last) return; last = key;
     x.fillStyle = bg; x.fillRect(0, 0, 768, 432); x.fillStyle = ink; x.textAlign = 'center';
     x.font = '600 58px Figtree Variable, sans-serif'; x.fillText(top, 384, 92, 720);
-    let s = 330; x.font = `800 ${s}px "Big Shoulders Variable", sans-serif`; const w = x.measureText(big).width; if (w > 710) s *= 710 / w;
-    x.font = `800 ${s}px "Big Shoulders Variable", sans-serif`; x.textBaseline = 'middle'; x.fillText(big, 384, 262); x.textBaseline = 'alphabetic';
+    // Every digit gets a slot as wide as the widest one, so nothing shifts as the seconds pass.
+    const font = (s: number) => { x.font = `800 ${s}px "Big Shoulders Variable", sans-serif`; }, digit = (ch: string) => ch >= '0' && ch <= '9'; font(330);
+    const slot = Math.max(...[...'0123456789'].map(d => x.measureText(d).width)), wide = (ch: string) => digit(ch) ? slot : x.measureText(ch).width;
+    if (/^[\d:]+$/.test(big)) { const k = Math.min(1, 710 / [...big].reduce((a, ch) => a + wide(ch), 0)), widths = [...big].map(ch => wide(ch) * k); font(330 * k); x.textBaseline = 'middle'; let at = 384 - widths.reduce((a, b) => a + b, 0) / 2; [...big].forEach((ch, i) => { x.fillText(ch, at + widths[i] / 2, 262); at += widths[i]; }); }
+    else { const w = x.measureText(big).width; if (w > 710) font(330 * 710 / w); x.textBaseline = 'middle'; x.fillText(big, 384, 262); }
+    x.textBaseline = 'alphabetic';
     tex.needsUpdate = true;
   } };
 }

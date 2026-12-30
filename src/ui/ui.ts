@@ -8,7 +8,7 @@ import { icons } from './icons';
 
 export interface Actions {
   look(look: Look): void; join(name: string): void; react(emoji: string): void; emote(e: Emote): void;
-  kiosk(k: KioskSpec, option: string): void; interact(): void; mute(): boolean; volume(v: number): void; parkVolume(v: number): void; photo(): void;
+  kiosk(k: KioskSpec, option: string): void; interact(): void; sound(s: Sound): void; photo(): void;
 }
 type Kid = Node | string | null | undefined | false;
 /** Tiny element builder. Text goes in as text, never as markup. */
@@ -20,13 +20,16 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 const pad = (n: number) => String(n).padStart(2, '0');
 export function clockText(s: number) { s = Math.max(0, Math.ceil(s)); const H = Math.floor(s / 3600); return H ? `${H}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }
 
+/** One visitor's own sound settings. Levels run 0 to 1. */
+export interface Sound { muted: boolean; all: number; music: number; park: number }
+
 export class UI {
   private root = document.getElementById('ui')!; private clockBig = h('b'); private clockSmall = h('span'); private near = h('button', { id: 'near', class: 'btn main', hidden: '' });
   private hint = h('p', { id: 'hint', hidden: '' }); private news = h('p', { id: 'news', role: 'status', hidden: '' }); private big = h('div', { id: 'big', hidden: '' }, h('b')); private hud?: HTMLElement; private sheet?: HTMLElement; private sheetId = ''; private opener?: HTMLElement | null;
-  private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private vol = 0.8; private parkVol = 0.6; private number = h('div', { id: 'count', 'aria-hidden': 'true' }, h('b'));
+  private reacts!: HTMLElement; private dances!: HTMLElement; private reactBtn!: HTMLElement; private danceBtn!: HTMLElement; private timers: Record<string, number> = {}; private soundBtn?: HTMLElement; private number = h('div', { id: 'count', 'aria-hidden': 'true' }, h('b'));
   stick = h('div', { id: 'stick', 'aria-hidden': 'true' }, h('i'));
 
-  constructor(private session: Session, private act: Actions, private songs: Songs) { songs.onChange = () => { if (this.sheetId === 'host') this.host(true); }; session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce') this.say(c.text, 6); }); }
+  constructor(private session: Session, private act: Actions, private songs: Songs, private level: Sound) { songs.onChange = () => { if (this.sheetId === 'host') this.host(true); }; session.subscribe(c => { if (this.sheetId === 'host') this.host(true); if (c.type === 'announce') this.say(c.text, 6); }); }
 
   door(look: Look, name: string) {
     const e = this.session.event, input = h('input', { id: 'name', maxlength: 18, autocomplete: 'nickname', placeholder: 'What should we call you?', value: name, enterkeyhint: 'go' });
@@ -48,7 +51,7 @@ export class UI {
   }
 
   enter() {
-    const mute = h('button', { class: 'round', id: 'mute', icon: 'sound', 'aria-label': 'Mute sound', 'aria-pressed': false, onclick: () => { const m = this.act.mute(); mute.innerHTML = icons[m ? 'muted' : 'sound']; mute.setAttribute('aria-pressed', String(m)); } });
+    const mute = this.soundBtn = h('button', { class: 'round', id: 'mute', 'aria-label': 'Sound', 'aria-expanded': false, onclick: () => this.sheetId === 'sound' ? this.close() : this.sound() }); this.showMuted();
     const host = h('button', { class: 'round', id: 'hostbtn', icon: 'host', 'aria-label': 'Host desk', onclick: () => this.sheetId === 'host' ? this.close() : this.host() });
     const photo = h('button', { class: 'round', id: 'photobtn', icon: 'camera', 'aria-label': 'Take a photo', onclick: () => this.act.photo() });
     this.reacts = h('div', { id: 'reacts', class: 'tray', hidden: '', role: 'group', 'aria-label': 'Reactions' }, ...REACTIONS.map((r, i) => h('button', { 'aria-label': `React ${r}`, title: `Key ${i + 1}`, onclick: () => this.act.react(r) }, r)));
@@ -64,7 +67,8 @@ export class UI {
   private flash(el: HTMLElement, text: string, s: number) { el.textContent = text; el.hidden = false; clearTimeout(this.timers[el.id]); this.timers[el.id] = window.setTimeout(() => (el.hidden = true), s * 1000); }
   tip(t: string, s = 4) { this.flash(this.hint, t, s); }
   say(t: string, s = 5) { if (t) this.flash(this.news, t, s); }
-  setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.textContent = big; if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
+  /** The display font has no fixed-width digits, so each one sits in a slot of its own. */
+  setClock(big: string, small: string) { if (this.clockBig.textContent !== big) this.clockBig.replaceChildren(...[...big].map(c => c >= '0' && c <= '9' ? h('i', {}, c) : c)); if (this.clockSmall.textContent !== small) this.clockSmall.textContent = small; }
   setNear(label: string | null) { const hide = !label || !!this.sheet; if (this.near.hidden !== hide) this.near.hidden = hide; if (label && this.near.textContent !== label) this.near.textContent = label; }
   shout(text: string, words = false, seconds = 0.98) { const b = this.big.firstElementChild!; b.textContent = text; this.big.className = words ? 'words' : ''; this.big.hidden = false; void this.big.offsetWidth; this.big.classList.add('go'); clearTimeout(this.timers.big); this.timers.big = window.setTimeout(() => (this.big.hidden = true), seconds * 1000); }
   /** The big numbers, for whoever is facing away from the wheel. */
@@ -76,11 +80,19 @@ export class UI {
   get typing() { const a = document.activeElement; return (a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement && a.type === 'text') && !!a.value; }
   get busy() { return !!this.sheet; }
 
-  close() { if (!this.sheet) return; this.sheet.remove(); this.sheet = undefined; this.sheetId = ''; document.getElementById('hostbtn')?.setAttribute('aria-expanded', 'false'); this.opener?.focus({ preventScroll: true }); }
+  close() { if (!this.sheet) return; this.sheet.remove(); this.sheet = undefined; this.sheetId = ''; document.getElementById('hostbtn')?.setAttribute('aria-expanded', 'false'); this.soundBtn?.setAttribute('aria-expanded', 'false'); this.opener?.focus({ preventScroll: true }); }
   private open(id: string, title: string, sub: string, ...kids: Kid[]) {
     const keep = this.sheetId === id && this.sheet ? this.sheet.scrollTop : 0, again = this.sheetId === id, focusId = (document.activeElement as HTMLElement | null)?.dataset.k; if (!again) { this.close(); this.opener = document.activeElement as HTMLElement; }
     const s = h('div', { id, class: 'sheet', role: 'dialog', 'aria-label': title, style: again ? 'animation:none' : undefined }, h('header', {}, h('div', {}, h('h2', {}, title), sub && h('p', {}, sub)), h('button', { class: 'round', icon: 'close', 'aria-label': 'Close', onclick: () => this.close() })), ...kids);
     if (again) this.sheet!.replaceWith(s); else this.root.append(s); this.sheet = s; this.sheetId = id; s.scrollTop = keep; if (focusId) (s.querySelector(`[data-k="${focusId}"]`) as HTMLElement | null)?.focus({ preventScroll: true }); this.trays();
+  }
+
+  private showMuted() { if (this.soundBtn) this.soundBtn.innerHTML = icons[this.level.muted ? 'muted' : 'sound']; }
+  private slider(key: 'all' | 'music' | 'park', label: string) { return h('label', { class: 'line' }, label, h('input', { type: 'range', 'data-k': 'v-' + key, min: 0, max: 100, value: Math.round(this.level[key] * 100), oninput: (e: Event) => { this.level[key] = Number((e.target as HTMLInputElement).value) / 100; this.act.sound(this.level); } })); }
+  /** Each visitor's own volume. It changes nothing for anyone else. */
+  sound() {
+    const mute = h('button', { class: 'toggle', 'data-k': 'mute', role: 'switch', 'aria-checked': !this.level.muted, onclick: () => { this.level.muted = !this.level.muted; this.act.sound(this.level); this.showMuted(); mute.setAttribute('aria-checked', String(!this.level.muted)); } }, 'Sound on', h('i'));
+    this.open('sound', 'Sound', 'The music gets louder as you walk to the dance floor.', h('div', { class: 'sliders' }, this.slider('music', 'Music'), this.slider('park', 'People and park'), this.slider('all', 'Everything'), mute)); this.soundBtn?.setAttribute('aria-expanded', 'true');
   }
 
   kiosk(k: KioskSpec) {
@@ -135,8 +147,7 @@ export class UI {
       h('section', {}, h('h3', {}, 'Fireworks'), h('div', { class: 'row' }, ...shells.map(([k, l]) => chip('s-' + k, l, undefined, () => go({ type: 'shell', kind: k })))), h('div', { class: 'row' }, h('button', { class: 'btn', 'data-k': 'fin', onclick: () => { go({ type: 'finale' }); this.close(); } }, 'Play the full show'), h('button', { class: 'btn', 'data-k': 'conf', onclick: () => go({ type: 'confetti' }) }, 'Confetti')), toggle('auto', 'Fireworks now and then', st.autoShow, () => go({ type: 'autoShow', on: !st.autoShow }))),
       this.playlist(),
       h('section', {}, h('h3', {}, 'Park music'), h('div', { class: 'songs' }, ...s.event.setList.map(id => { const t = TRACKS.find(x => x.id === id)!, on = st.track === id && st.playing; return h('button', { 'data-k': 't-' + id, 'aria-pressed': on, onclick: () => go({ type: 'music', track: id, playing: !on }) }, h('span', { class: on ? 'on' : '', icon: on ? 'pause' : 'play' }), h('span', {}, h('b', {}, t.title), h('small', {}, t.note))); })),
-        h('label', { class: 'line', for: 'vol' }, 'Volume', h('input', { type: 'range', id: 'vol', 'data-k': 'vol', min: 0, max: 100, value: Math.round(this.vol * 100), oninput: (e: Event) => this.act.volume(this.vol = Number((e.target as HTMLInputElement).value) / 100) }))),
-      h('section', {}, h('h3', {}, 'Park sounds'), h('label', { class: 'line', for: 'pvol' }, 'People, water and footsteps', h('input', { type: 'range', id: 'pvol', 'data-k': 'pvol', min: 0, max: 100, value: Math.round(this.parkVol * 100), oninput: (e: Event) => this.act.parkVolume(this.parkVol = Number((e.target as HTMLInputElement).value) / 100) }))),
+        this.slider('music', 'Music volume')),
       h('section', {}, h('h3', {}, 'City lights'), h('div', { class: 'row' }, ...modes.map(([m, l]) => chip('l-' + m, l, st.lightMode === m, () => go({ type: 'lights', mode: m })))),
         h('div', { class: 'row' }, ...s.event.palettes.map(p => h('button', { class: 'chip pal', 'data-k': 'p-' + p.id, 'aria-pressed': st.palette === p.id, onclick: () => go({ type: 'lights', palette: p.id }) }, h('i', {}, ...p.colors.map(c => h('s', { style: `background:${c}` }))), p.label)))),
       h('section', {}, h('h3', {}, 'Announcement'), h('form', { class: 'field', onsubmit: (e: Event) => { e.preventDefault(); const v = msg.value.trim(); if (v) { msg.value = ''; msg.blur(); go({ type: 'announce', text: v }); } } }, msg, h('button', { class: 'btn' }, 'Show')), toggle('ex', 'Fill the park with scenery people', st.extras, () => go({ type: 'extras', on: !st.extras }))));

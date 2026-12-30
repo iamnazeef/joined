@@ -7,7 +7,7 @@ const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 /** A small synth and sequencer. Also the park's clock: lights and dancing follow `beat`. */
 export class AudioEngine {
   private ctx?: AudioContext; private master!: GainNode; private music!: GainNode; private duck!: GainNode; private fx!: GainNode; private echo!: DelayNode; private room!: ConvolverNode; private noise!: AudioBuffer;
-  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private valley!: ConvolverNode; private songIn!: GainNode; private ear!: AnalyserNode; private hearing = new Float32Array(1024); private parkOut!: GainNode; private parkVolume = 0.6; readonly samples = new Samples(); park?: ParkSounds; private follow: (() => { beat: number; bpm: number } | null) = () => null;
+  private track: Track = TRACKS[0]; private playing = false; private step = 0; private nextAt = 0; private zeroAt = 0; private volume = 0.8; private muted = false; private lastBoom = 0; private out!: GainNode; private dip!: GainNode; private valley!: ConvolverNode; private songIn!: GainNode; private ear!: AnalyserNode; private hearing = new Float32Array(1024); private parkOut!: GainNode; private stage!: { gain: GainNode; tone: BiquadFilterNode; pan: StereoPannerNode; at: number }; private songs!: GainNode; private musicVolume = 0.8; private parkVolume = 0.6; readonly samples = new Samples(); park?: ParkSounds; private follow: (() => { beat: number; bpm: number } | null) = () => null;
 
   /** Browsers only allow sound after a tap, so call this from one. */
   unlock() {
@@ -17,7 +17,9 @@ export class AudioEngine {
     const squeeze = (threshold: number, ratio: number, attack: number, release: number) => { const c = x.createDynamicsCompressor(); c.threshold.value = threshold; c.ratio.value = ratio; c.attack.value = attack; c.release.value = release; c.knee.value = 4; return c; };
     // Music and effects are levelled separately, so a finale never turns to mush, then share one safety limiter.
     this.out = g(this.muted ? 0 : this.volume); this.out.connect(squeeze(-3, 20, 0.001, 0.12)).connect(x.destination);
-    this.master = g(1); this.dip = g(1); this.master.connect(squeeze(-16, 5, 0.003, 0.25)).connect(this.dip).connect(this.out);
+    this.master = g(1); this.dip = g(1); this.master.connect(squeeze(-16, 5, 0.003, 0.25)).connect(this.dip);
+    // Music leaves through the speakers on the party stage, so how it sounds depends on where you stand.
+    this.stage = { gain: g(0.2), tone: x.createBiquadFilter(), pan: x.createStereoPanner(), at: -1 }; this.stage.tone.type = 'lowpass'; this.stage.tone.Q.value = 0.4; this.stage.tone.frequency.value = 2500; this.songs = g(this.musicVolume * 1.5); this.dip.connect(this.stage.tone).connect(this.stage.gain).connect(this.stage.pan).connect(this.songs).connect(this.out);
     this.music = g(0.62); this.duck = g(1); this.fx = g(1.15); this.duck.connect(this.music).connect(this.master); this.fx.connect(squeeze(-11, 6, 0.004, 0.2)).connect(this.out); 
     // Thunder rolling back off the far bank and the towers: soft noise with three fainter returns in it.
     const roll = x.createBuffer(2, x.sampleRate * 3.6, x.sampleRate); for (let c = 0; c < 2; c++) { const b = roll.getChannelData(c); let a = 0, e = 0; for (let i = 0; i < b.length; i++) { const t = i / x.sampleRate; a += (Math.random() * 2 - 1 - a) * 0.09; e += (a - e) * 0.16; let v = 0.35 * Math.exp(-t * 1.5); for (const [w, l] of [[0.42 + c * 0.03, 1], [0.86 + c * 0.05, 0.6], [1.5 - c * 0.06, 0.35]]) if (t > w) v += l * Math.min(1, (t - w) * 30) * Math.exp(-(t - w) * 5); b[i] = e * v; } }
@@ -37,6 +39,12 @@ export class AudioEngine {
     if (this.ctx && (changed || start)) { this.nextAt = Math.max(this.ctx.currentTime + 0.08, this.nextAt); this.step = next.lead && next.lead[0][0] < 0 ? next.lead[0][0] : 0; this.zeroAt = this.nextAt - this.step * this.sixteenth; this.echo.delayTime.value = Math.min(0.9, this.sixteenth * 3); }
   }
   setVolume(v: number) { this.volume = v; this.apply(); }
+  setMusic(v: number) { this.musicVolume = v; if (this.ctx) this.songs.gain.setTargetAtTime(v * 1.5, this.ctx.currentTime, 0.05); }
+  /** `near` is 1 on the dance floor and 0 across the park. Far off, the music is faint and loses its sparkle. `side` runs -1 to 1. */
+  hearStage(near: number, side: number) {
+    if (!this.ctx) return; const now = this.ctx.currentTime, s = this.stage; if (now - s.at < 0.08) return; s.at = now;
+    s.gain.gain.setTargetAtTime(0.24 + 0.76 * near ** 1.7, now, 0.25); s.tone.frequency.setTargetAtTime(3200 * 5.5 ** near, now, 0.25); s.pan.pan.setTargetAtTime(side * 0.65, now, 0.15);
+  }
   setPark(v: number) { this.parkVolume = v; if (this.ctx) this.parkOut.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean) { this.muted = m; this.apply(); }
   private apply() { if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05); }

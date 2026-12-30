@@ -18,6 +18,8 @@ export interface PlayerState {
   held: Held;
   x: number;
   z: number;
+  /** Height of whatever they are standing on. Left out on the ground. */
+  floor?: number;
   /** Radians. 0 faces away from the river, PI faces the city. */
   heading: number;
   /** Ground speed, units per second. Drives the walk cycle. */

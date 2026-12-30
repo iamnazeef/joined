@@ -172,7 +172,7 @@ export function buildCity(low: string) {
     vertexShader: `${showGLSL} attribute vec4 root; uniform vec2 uAim[6]; uniform float uStrength; varying float vY,vE,vA;
       void main(){ int id=int(root.w+.5); float a=uAim[id].x, b=uAim[id].y; vec3 p=position; vY=p.y/210.;
         p.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*p.yz; p.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xy;
-        vE=abs(normalize(normalMatrix*normal).z); vA=uStrength*power(4.5); gl_Position=projectionMatrix*viewMatrix*vec4(p+root.xyz,1.); }`,
+        vE=abs(normalize(normalMatrix*normal).z); vA=uStrength*power(3.5); gl_Position=projectionMatrix*viewMatrix*vec4(p+root.xyz,1.); }`,
     fragmentShader: `varying float vY,vE,vA; void main(){ gl_FragColor=vec4(vec3(.90,.95,1.)*vA*pow(1.-vY,1.7)*vE*vE*.24,1.);
       #include <colorspace_fragment>
     }`,

@@ -8,9 +8,9 @@ import { Controls } from './core/controls';
 import { COATS, LOOPING, SKINS, newPlayer, type Emote, type Held, type Hat, type Look, type PlayerState } from './core/player';
 import { buildSky } from './world/sky';
 import { buildCity, SCREEN } from './world/city';
-import { WHEEL, buildBoats, buildBridge, buildScreen, buildWheel } from './world/landmarks';
+import { WHEEL, buildBoats, buildScreen, buildWheel } from './world/landmarks';
 import { buildRiver } from './world/river';
-import { BOUNDS, SIGN, buildPark, uLevel } from './world/park';
+import { BOUNDS, SIGN, STAGE, buildPark, uLevel } from './world/park';
 import { MODES, show } from './world/lights';
 import { glowTexture } from './world/kit';
 import { Crowd, EMOTE_LENGTH } from './people/crowd';
@@ -23,7 +23,7 @@ import { AudioEngine } from './audio/engine';
 import { Songs } from './audio/songs';
 import { SongStore } from './audio/store';
 import type { Song } from './core/playlist';
-import { UI, clockText } from './ui/ui';
+import { UI, clockText, type Sound } from './ui/ui';
 import type { KioskSpec } from './events/types';
 
 const theme = newYear;
@@ -43,10 +43,10 @@ async function start() {
   audio.followBeat(() => songs.beat); void audio.samples.fetch();
 
   // The place
-  const city = buildCity(theme.sky.low), bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
+  const city = buildCity(theme.sky.low), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
   const crowd = new Crowd(), extras = new Extras(park.solids), overhead = new Overhead(), wishes = new Wishes(theme.kiosks.find(k => k.action === 'wish')!), confetti = new Confetti(phone ? 260 : 420);
   const works = new Fireworks(phone ? 14000 : 26000, phone ? 0.62 : 1, theme.mark, calm ? 0.25 : 1);
-  scene.add(buildSky(theme), city.group, bridge.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, wishes.group, confetti.mesh, works.points, works.smoke);
+  scene.add(buildSky(theme), city.group, wheel.group, boats.group, screen.mesh, river.mesh, park.group, crowd.group, overhead.group, wishes.group, confetti.mesh, works.points, works.smoke);
 
   // City glow from across the water, cool night from behind, and whatever the fireworks throw.
   const sky = new THREE.HemisphereLight('#a9d3dc', '#5a5a48', 1.75), cityGlow = new THREE.DirectionalLight('#ffb27a', 1.5), soft = new THREE.DirectionalLight('#ffe9d2', 1.2), burst = new THREE.DirectionalLight('#fff', 0);
@@ -56,7 +56,7 @@ async function start() {
   // The visitor
   const saved = load(), look: Look = { skin: SKINS[2], coat: COATS[0], scarf: COATS[1], hair: 'short', hairColor: '#2a1b15', ...saved.look };
   const me: PlayerState = newPlayer('me', '', look); me.x = SIGN.x; me.z = 13.4; me.heading = 0;
-  const people = new Map<string, PlayerState>([['me', me]]); let joined = false, near: KioskSpec | 'photo' | null = null, clock = 0, sparkleUntil = 0, homeUntil = 0;
+  const people = new Map<string, PlayerState>([['me', me]]); let joined = false, near: KioskSpec | 'photo' | 'sound' | null = null, clock = 0, sparkleUntil = 0, homeUntil = 0;
 
   const actions = {
     look(l: Look) { me.look = { ...l }; save({ name: load().name, look: me.look }); },
@@ -72,14 +72,12 @@ async function start() {
       else if (k.action === 'wish') { wishes.pin(option); ui.tip('Pinned. It comes down with the confetti at midnight.', 6); }
       audio.pop(1.2);
     },
-    interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near) ui.kiosk(near); },
-    mute() { muted = !muted; audio.setMuted(muted); return muted; },
-    volume(v: number) { audio.setVolume(v); },
-    parkVolume(v: number) { audio.setPark(v); },
+    interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near === 'sound') ui.sound(); else if (near) ui.kiosk(near); },
+    sound(s: Sound) { audio.setMuted(s.muted); audio.setVolume(s.all); audio.setMusic(s.music); audio.setPark(s.park); try { localStorage.setItem(SOUND, JSON.stringify(s)); } catch { /* private mode */ } },
     photo() { render(); ui.photo(canvas.toDataURL('image/jpeg', 0.9)); },
   };
-  let muted = false;
-  const ui = new UI(session, actions, songs); songs.onNeedTap = () => ui.tip('Tap anywhere to start the music.', 8);
+  const level = loadSound(); audio.setMuted(level.muted); audio.setVolume(level.all); audio.setMusic(level.music); audio.setPark(level.park);
+  const ui = new UI(session, actions, songs, level); songs.onNeedTap = () => ui.tip('Tap anywhere to start the music.', 8);
   const homePitch = () => innerHeight > innerWidth ? 0.16 : 0.06;
   const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, escape: () => ui.close() }, homePitch());
 
@@ -87,11 +85,11 @@ async function start() {
   works.onBurst = (kind, size, x, d) => audio.burstSound(kind, size, x, d); works.onLaunch = x => audio.launchSound(x);
   let heard = { track: session.state.track, playing: session.state.playing };
   session.subscribe((c, s) => {
-    if (c.type === 'power') { if (c.instant) show.uLit.value = 20; else if (c.on) { const b = audio.beat; show.uLit.value = Math.min(show.uLit.value, b - Math.ceil(b + 0.1)); } else show.uLit.value = Math.min(show.uLit.value, 8); }
+    if (c.type === 'power') { if (c.instant) show.uLit.value = 20; else if (c.on) { const b = audio.beat; show.uLit.value = Math.min(show.uLit.value, b - Math.ceil(b + 0.1)); } else show.uLit.value = Math.min(show.uLit.value, 6); }
     if (c.type === 'music' || c.type === 'songs') { if (s.track !== heard.track || s.playing !== heard.playing) { heard = { track: s.track, playing: s.playing }; if (joined) audio.set(s.track, s.playing); } }
     if (c.type === 'songs') saveSongs(s.list.songs);
     if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
-    if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.cheer(11); }
+    if (c.type === 'finale') { works.finale(wheel.rimPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.cheer(11); }
     if (c.type === 'cinematic' && joined && !calm && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
     if (c.type === 'confetti') confetti.fire(new THREE.Vector3(me.x, 0, me.z));
     if (c.type === 'extras') for (const e of extras.list) if (!s.extras) { people.delete(e.p.id); crowd.anchors.delete(e.p.id); }
@@ -140,7 +138,7 @@ async function start() {
     for (const o of park.solids) { const ox = me.x - o.x, oz = me.z - o.z, along = (ox * dir.x + oz * dir.z) / cp, off = Math.abs(ox * dir.z - oz * dir.x) / cp; if (along > 1 && along < d + o.r && off < Math.min(o.r, 1.6) + 0.35) back = Math.min(back, Math.max(2.4, along - o.r - 0.3)); }
     want.copy(eye).addScaledVector(dir, -back); want.y = Math.max(0.7, Math.min(want.y + 0.35, 11)) + zoom * 2.6;
     view.lerp(want, 1 - Math.exp(-dt * 11)); camera.position.copy(view); camera.lookAt(view.x + dir.x * 40, view.y + dir.y * 40, view.z + dir.z * 40);
-    if (cinema.aloft(clock)) { controls.yaw = 0; controls.pitch = homePitch() + 0.08; } // come back facing the show
+    if (cinema.aloft(clock)) { controls.yaw = 0.2; controls.pitch = homePitch() + 0.08; } // come back facing the show
     if (cinema.flying && Math.hypot(controls.x, controls.y) > 0.08) cinema.release(clock, 0.8);
     cinema.apply(camera, clock, controls.yaw, controls.pitch, baseFov - zoom * (camera.aspect < 0.75 ? 24 : 16));
     camera.updateMatrixWorld(); spot.copy(WHEEL).project(camera); const edge = away ? 0.78 : 0.95; away = spot.z > 1 || Math.abs(spot.x) > edge || Math.abs(spot.y) > edge;
@@ -158,7 +156,8 @@ async function start() {
     me.x = Math.max(-BOUNDS.x, Math.min(BOUNDS.x, me.x)); me.z = Math.max(BOUNDS.zMin, Math.min(BOUNDS.zMax, me.z));
     const len = me.emote && EMOTE_LENGTH[me.emote]; if (len && clock - me.emoteAt > len) me.emote = null;
     near = null; let best = 4.6; for (const k of theme.kiosks) { const d = Math.hypot(k.x - me.x, k.z - me.z); if (d < best) { best = d; near = k; } } if (!near && Math.abs(me.x - SIGN.x) < 6.5 && Math.abs(me.z - SIGN.z) < 2.6) near = 'photo';
-    ui.setNear(near === 'photo' ? 'Take a photo' : near ? `Visit ${near.name}` : null);
+    if (!near && Math.hypot(me.x - STAGE.x + 5.6, me.z - STAGE.z) < 3.6) near = 'sound';
+    ui.setNear(near === 'photo' ? 'Take a photo' : near === 'sound' ? 'Music volume' : near ? `Visit ${near.name}` : null);
   }
 
   const palette = theme.palettes.map(p => p.colors.map(c => new THREE.Color(c)));
@@ -166,7 +165,7 @@ async function start() {
   function lights(dt: number) {
     const s = session.state, p = palette[theme.palettes.findIndex(q => q.id === s.palette)], k = Math.min(1, dt * 3); [show.uA, show.uB, show.uC].forEach((u, i) => u.value.lerp(p[i], k)); show.uMode.value = MODES[s.lightMode]; 
     if (s.power) { if (show.uLit.value < 20) show.uLit.value = show.uLit.value > 12 ? 20 : show.uLit.value + dt * audio.tempo / 60; } else show.uLit.value = Math.max(-1, show.uLit.value - dt * 7);
-    show.uCity.value = Math.max(0, Math.min(1, show.uLit.value / 7)); show.uPark.value += ((show.uLit.value > 3 ? 1 : 0.32) - show.uPark.value) * Math.min(1, dt * 3);
+    show.uCity.value = Math.max(0, Math.min(1, show.uLit.value / 5)); show.uPark.value += ((show.uLit.value > 3 ? 1 : 0.32) - show.uPark.value) * Math.min(1, dt * 3);
     const dusk = 0.42 + 0.58 * show.uPark.value; sky.intensity = 1.6 * dusk; soft.intensity = 1.15 * dusk; cityGlow.intensity = 0.15 + 1.25 * show.uCity.value; flash.lerp(works.flash, Math.min(1, dt * 7));  show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(flash);
     uLevel.value += ((s.playing ? 1 : s.list.playing ? 0.3 + 0.7 * songs.level(dt) : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
   }
@@ -183,13 +182,19 @@ async function start() {
     const t = session.clock, rise = t > -30 && t < 0 ? 1 + (t + 30) / 50 : clock < partyUntil ? 1.7 : 1;
     audio.park?.mix(session.state.extras ? rise : 0, Math.max(0, Math.min(1, 1 - (me.z - BOUNDS.zMin) / 26))); audio.park?.walk(dt, me, controls.yaw, people.values());
   }
+  /** The music comes from the stage. At midnight every speaker in the park joins in, so the song reaches everyone. */
+  let everywhere = 0;
+  function stageSound(dt: number) {
+    const dx = STAGE.x + 3 - me.x, dz = STAGE.z - me.z, d = Math.hypot(dx, dz), near = 1 - Math.max(0, Math.min(1, (d - 8) / 48)); everywhere += ((clock < partyUntil ? 1 : 0) - everywhere) * Math.min(1, dt * 0.9);
+    audio.hearStage(near + (Math.max(near, 0.85) - near) * everywhere, (dx * Math.cos(controls.yaw) - dz * Math.sin(controls.yaw)) / Math.max(d, 10) * (1 - everywhere));
+  }
   function render() { renderer.render(scene, camera); }
   let slow = 0, frames = 0;
   function tick(dt: number) {
-    clock += dt; if (joined) { walk(dt); parkSounds(dt); } director(); lights(dt);
+    clock += dt; if (joined) { walk(dt); parkSounds(dt); stageSound(dt); } director(); lights(dt);
     const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
     if (session.state.autoShow && !party && session.clock < -18 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
-    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); bridge.update(clock); boats.update(clock); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
+    crowd.update(people.values(), clock, audio.beat, dt); sparkler(); works.update(dt); river.update(clock, flash); city.update(dt, clock, audio.beat, party || session.state.lightMode !== 'calm'); park.update(); screen.update(); wheel.update(clock, dt); boats.update(clock); wishes.update(dt, clock); confetti.update(dt, clock, camera.position); overhead.update(clock, crowd.anchors, people, joined, camera.position); moveCamera(dt);
   }
   let last = performance.now();
   function loop(now: number) {
@@ -203,6 +208,8 @@ async function start() {
   requestAnimationFrame(t => { last = t; loop(t); });
 }
 function load(): { name: string; look?: Look } { try { return { name: '', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { name: '' }; } }
+const SOUND = 'park-sound';
+function loadSound(): Sound { const s: Sound = { muted: false, all: 0.8, music: 0.8, park: 0.6 }; try { const v = JSON.parse(localStorage.getItem(SOUND) ?? '{}'); for (const k of ['all', 'music', 'park'] as const) if (typeof v[k] === 'number') s[k] = Math.max(0, Math.min(1, v[k])); s.muted = v.muted === true; } catch { /* private mode */ } return s; }
 const SONGS = 'park-playlist';
 /** The list from last time, less any song whose file the browser has since cleared away. */
 async function loadSongs(store: SongStore): Promise<Song[]> { try { const v = JSON.parse(localStorage.getItem(SONGS) ?? '[]') as Song[]; if (!Array.isArray(v) || !v.length) return []; const have = await store.keys(); return v.filter(s => typeof s?.title === 'string' && (!have || have.has(s.key))); } catch { return []; } }

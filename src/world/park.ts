@@ -7,6 +7,8 @@ import { Bulbs, show, showGLSL } from './lights';
 export const BOUNDS = { x: 56, zMin: 1.7, zMax: 56 };
 export interface Solid { x: number; z: number; r: number }
 export const STAGE = { x: -39, z: 24 };
+/** Where the DJ stands: on a riser on top of the platform, just behind the booth. */
+export const DECK = { x: STAGE.x - 9.1, y: 1.3 };
 export const SIGN = { x: 24, z: 9.4 };
 
 const sign = (text: string, bg: string, ink: string) => {
@@ -140,7 +142,8 @@ function buildStage(lit: Kit, bright: Kit, bulbs: Bulbs) {
   for (const x of [-0.4, 0.4]) lit.box(0.12, 0.12, 13.7, '#6d8a8f', { p: [sx + x, 7.9, STAGE.z] });
   for (let i = 0; i < 9; i++) { bulbs.add([sx + 0.6, 7.6, STAGE.z - 6 + i * 1.5], '#fff', 3.2, 1, i / 9); lit.add(new THREE.CylinderGeometry(0.14, 0.22, 0.4, 8), '#16292d', { p: [sx + 0.3, 7.65, STAGE.z - 6 + i * 1.5], r: [0, 0, 0.7] }); }
   // Booth, decks and speakers
-  lit.box(1.1, 1.25, 3.6, '#16292d', { p: [sx + 1, 1.5, STAGE.z] }); for (const z of [-0.95, 0.95]) { lit.add(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 20), '#33474b', { p: [sx + 1, 2.16, STAGE.z + z] }); bright.add(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 12), '#ff6a3d', { p: [sx + 1, 2.17, STAGE.z + z] }); }
+  lit.box(1.5, 0.4, 3.2, '#22363a', { p: [DECK.x - 0.1, DECK.y - 0.2, STAGE.z] });
+  lit.box(1.1, 0.95, 3.6, '#16292d', { p: [sx + 1, 1.375, STAGE.z] }); for (const z of [-0.95, 0.95]) { lit.add(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 20), '#33474b', { p: [sx + 1, 1.89, STAGE.z + z] }); bright.add(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 12), '#ff6a3d', { p: [sx + 1, 1.9, STAGE.z + z] }); }
   for (const z of [-5, 5]) for (let i = 0; i < 2; i++) { lit.box(1.3, 1.5, 1.5, '#16292d', { p: [sx + 1.8, 1.65 + i * 1.55, STAGE.z + z] }); lit.add(new THREE.CylinderGeometry(0.52, 0.42, 0.1, 18), '#4d666b', { p: [sx + 2.46, 1.65 + i * 1.55, STAGE.z + z], r: [0, 0, Math.PI / 2] }); }
   const mk = (frag: string) => new THREE.ShaderMaterial({ uniforms: { ...show, uLevel }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `${showGLSL} uniform float uLevel; varying vec2 vUv; void main(){ ${frag} 
     #include <colorspace_fragment>

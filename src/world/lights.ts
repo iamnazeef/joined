@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { LightMode } from '../core/session';
 
-/** Uniforms shared by every lit surface in the city, so towers, bridge and wheel move together. */
+/** Uniforms shared by every lit surface in the city, so towers, boats and wheel move together. */
 export const show = {
   uTime: { value: 0 },
   uBeat: { value: 0 },
@@ -19,9 +19,9 @@ export const show = {
 };
 export const MODES: Record<LightMode, number> = { calm: 0, pulse: 1, wave: 2, party: 3 };
 
-/** The order in which the city comes back: outer blocks, then the middle, the wheel, and last the bridge. */
-export const TURN = { park: -1, always: -2, boats: 3, needle: 5, wheel: 6, bridge: 7 };
-export function turnOf(x: number) { const k = Math.sin(Math.round(x / 10) * 91.7) * 43758.5; return Math.min(5, Math.floor((1 - Math.min(1, Math.abs(x - 9) / 120)) * 4 + (k - Math.floor(k)) * 2.2)); }
+/** The order in which the city comes back: outer blocks, then the middle, and last the wheel. */
+export const TURN = { park: -1, always: -2, boats: 2, needle: 4, wheel: 5 };
+export function turnOf(x: number) { const k = Math.sin(Math.round(x / 10) * 91.7) * 43758.5; return Math.min(4, Math.floor((1 - Math.min(1, Math.abs(x - 9) / 120)) * 3 + (k - Math.floor(k)) * 2.1)); }
 /** Same curve as power() in the shader: a block swells a little as it catches, then settles. */
 export function power(turn: number) { const s = show.uLit.value - turn; return s <= 0 ? 0 : Math.min(1, s / 0.15) * (1 + 0.6 * Math.exp(-3 * s)); }
 

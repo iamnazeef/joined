@@ -106,10 +106,10 @@ export class Crowd {
     // Ease between poses so nothing snaps.
     const k = Math.min(1, dt * 16), P = st.pose; for (const key in P) { const kk = key as keyof Pose, to = w[kk]; if (Array.isArray(to)) { const f = P[kk] as [number, number]; f[0] += (to[0] - f[0]) * k; f[1] += (to[1] - f[1]) * k; } else (P as unknown as Record<string, number>)[kk] = kk === 'spin' ? to as number : (P[kk] as number) + ((to as number) - (P[kk] as number)) * k; }
 
-    const L = s.look, trousers = '#2c3f4a', root = this.base.makeRotationY(s.heading + P.spin).setPosition(s.x, 0, s.z), HIP = 0.79;
+    const L = s.look, trousers = '#2c3f4a', root = this.base.makeRotationY(s.heading + P.spin).setPosition(s.x, s.floor ?? 0, s.z), HIP = 0.79;
     const hips = this.joint(this.body, root, P.sway, HIP + P.y, 0, 0, 0, 0), t = this.a;
     // A lower stance when knees bend keeps feet near the ground.
-    this.put('shadow', new THREE.Matrix4().makeTranslation(s.x, 0.06, s.z));
+    this.put('shadow', new THREE.Matrix4().makeTranslation(s.x, (s.floor ?? 0) + 0.06, s.z));
     const torso = this.joint(M(), hips, 0, 0.06, 0, P.lean, P.twist, P.roll);
     this.put('torso', torso, L.coat); this.put('collar', torso, L.scarf);
     const head = this.joint(M(), torso, 0, 0.6, 0, P.headX - P.lean, P.headY - P.twist * 0.5, P.headZ);

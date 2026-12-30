@@ -24,13 +24,14 @@ npm run dev
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.
 - Your songs: the host picks MP3 files from their own device and they play one by one, with reorder, skip, pause and remove. The files stay in that browser's storage and are never uploaded. The app finds the beat of each song (`src/audio/beats.ts`), and the lights and dancers follow it. A song pauses 10 seconds before midnight and resumes after the show.
+- Music plays from the party stage: full on the dance floor, faint and muffled across the park. At midnight the whole park hears it. Each visitor has their own sliders for music, park sounds and everything, behind the sound button.
 - Recorded fireworks, a cheering crowd at midnight, and a park background of people talking, water, wind and footsteps with its own volume. Every recording is CC0: see `src/audio/samples/SOURCES.md`.
 
 Everyone else in the park is scenery. They have no names and can be switched off from the host desk.
 
 ## The midnight sequence
 
-It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10 the city goes dark and the giant wheel counts down. At zero the fireworks go up and the camera rises over the park for 8 seconds. From 2.4 seconds the lights come back block by block on the beat, ending with the wheel and the bridge. Moving or tapping gives the camera back early. Anyone who can't see the wheel, because they face away from the city, gets the numbers on screen instead. With reduced motion turned on, the camera stays put. **Rehearse midnight** on the host desk plays all of it.
+It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10 the city goes dark and the giant wheel counts down. At zero the fireworks go up and the camera rises over the park for about 5 seconds. From 1.3 seconds the lights come back block by block on the beat, ending with the wheel. Moving or tapping gives the camera back early. Anyone who can't see the wheel, because they face away from the city, gets the numbers on screen instead. With reduced motion turned on, the camera stays put. **Rehearse midnight** on the host desk plays all of it.
 
 ## How it is laid out
 
@@ -38,7 +39,7 @@ It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10
 | --- | --- |
 | `src/events` | One file per event: text, times, colours, stalls, set list and the midnight cue sheet |
 | `src/core` | Session state and host commands, the player record, input |
-| `src/world` | Sky, river, city, bridge, wheel, park |
+| `src/world` | Sky, river, city, wheel, park |
 | `src/people` | Drawing people, and the scenery crowd |
 | `src/show` | Fireworks, the midnight camera move, confetti, wishes, reactions |
 | `src/audio` | Tracks as data, the synth that plays them, recorded sounds, and the player for the host's songs |

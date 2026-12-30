@@ -86,7 +86,7 @@ export class Fireworks {
     this.haze(x, y, z, 34 * scale); this.flash.lerp(this.c.multiplyScalar(f * this.flashScale), 0.75); this.onBurst(kind, f * scale, x, Math.hypot(x, y, z - 25));
   }
 
-  /** Sparks pouring from the bridge deck. */
+  /** Sparks pouring from a line of points, such as the giant wheel's rim. */
   waterfall(point: (u: number, out: THREE.Vector3) => THREE.Vector3, seconds: number) {
     const p = new THREE.Vector3(), gold = new THREE.Color('#ffd690');
     for (let t = 0; t < seconds; t += 0.07) this.after(t, () => { for (let i = 0; i < 22 * this.density; i++) { point(Math.random(), p); this.spark(p.x, p.y, p.z, between(-0.6, 0.6), between(-3, 0), between(0, 1), gold, { life: 1.35, drag: 0.5, g: 11, size: 1.25, twinkle: 0.5 }); } });
@@ -96,9 +96,9 @@ export class Fireworks {
   }
 
   /** The midnight show: four movements, about eighty seconds. */
-  finale(deck: (u: number, out: THREE.Vector3) => THREE.Vector3) {
+  finale(rim: (u: number, out: THREE.Vector3) => THREE.Vector3) {
     this.clear(); const L = (t: number, k: ShellKind, x?: number, y?: number, c?: string[], s?: number) => this.after(t, () => this.launch(k, x, y, undefined, c, s));
-    this.after(0.7, () => this.burst('mark', -8, 60, -92, ['#ffc870'], 1)); this.waterfall(deck, 17);
+    this.after(0.7, () => this.burst('mark', -8, 60, -92, ['#ffc870'], 1)); this.waterfall(rim, 17);
     for (const x of [-46, -8, 32]) this.fountain(x, -84, '#ffc56b', 9);
     for (let i = 0; i < 9; i++) L(0.1 + i * 0.22, 'peony', -52 + i * 12, 40 + Math.abs(4 - i) * 6, [pick(WARM), '#fff0d0'], 0.8);
     for (let t = 5; t < 24; t += 1.05) L(t, pick(['peony', 'crackle', 'ring', 'peony']));
@@ -106,7 +106,7 @@ export class Fireworks {
     L(37, 'heart', -28, 62); L(37.6, 'heart', 26, 66); L(38.6, 'heart', 0, 78, undefined, 1.25);
     for (const t of [42, 45, 48]) for (const x of [-46, -8, 32]) this.after(t, () => this.fountain(x, -84, pick(ALL), 2));
     for (let t = 41; t < 60; t += 0.85) L(t, pick(['ring', 'crackle', 'peony', 'heart']));
-    this.after(60, () => this.waterfall(deck, 14));
+    this.after(60, () => this.waterfall(rim, 14));
     for (let t = 60; t < 72; t += 0.36) L(t, pick(['peony', 'crackle', 'peony', 'willow']), undefined, undefined, undefined, between(0.85, 1.2));
     this.after(74.5, () => this.burst('mark', 0, 60, -92, ['#ffd890'], 1)); for (let i = 0; i < 6; i++) L(73.5, 'willow', -50 + i * 20, 78, undefined, 1.25);
   }

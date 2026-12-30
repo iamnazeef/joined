@@ -1,6 +1,6 @@
 import { COATS, HAIRS, REACTIONS, SKINS, newPlayer, type Emote, type PlayerState } from '../core/player';
 import { rng } from '../world/kit';
-import { BOUNDS, STAGE, type Solid } from '../world/park';
+import { BOUNDS, DECK, STAGE, type Solid } from '../world/park';
 
 /** Park extras: scenery that keeps the park from feeling empty. They have no names, and phase 2 can drop them. */
 type Job = 'watch' | 'dance' | 'stroll' | 'dj' | 'sit';
@@ -15,7 +15,7 @@ export class Extras {
     for (const x of [-47, -31, -29.7, -18, -16.6, -9, 10.5, 12, 19, 31, 32.3, 45]) make('watch', x, 1.9 + r() * 0.5, Math.PI + (r() - 0.5) * 0.5);
     ([[0, 0], [3, 3.6], [-1.5, -3.6], [4.6, -1.8], [6.8, 2.2], [1.8, -5], [6, -4.8], [-0.6, 4.8]] as const).forEach(([x, z], i) => { const p = make('dance', STAGE.x + 1.5 + x, STAGE.z + z, -Math.PI / 2 + (r() - 0.5) * 0.9); p.emote = (['bhangra', 'step', 'disco'] as Emote[])[i % 3]; if (i % 3 === 0) p.held = (['glow-pink', 'glow-aqua', 'glow-lime'] as const)[i / 3]; });
     for (let i = 0; i < 9; i++) { const s = STOPS[(i * 5 + 1) % STOPS.length]; const p = make('stroll', s[0] + r(), s[1] + r(), r() * 6); if (i % 3 === 0) p.held = i % 2 ? 'chai' : 'cocoa'; }
-    make('dj', STAGE.x - 9.3, STAGE.z, Math.PI / 2).hat = 'none';
+    const dj = make('dj', DECK.x, STAGE.z, Math.PI / 2); dj.hat = 'none'; dj.floor = DECK.y;
   }
   update(dt: number, now: number, party: boolean, me: PlayerState, react: (id: string, emoji: string) => void) {
     const r = this.r;
