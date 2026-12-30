@@ -37,6 +37,7 @@ export const newYear: EventTheme = {
   setList: ['riverside', 'lantern', 'skyline', 'dhol', 'auld'],
   cues: [
     { at: -30, run: { type: 'announce', text: 'Thirty seconds. Find a spot by the water.' } },
+    { at: -10, run: { type: 'songs', do: 'hold' } },
     { at: -10, run: { type: 'power', on: false } },
     { at: 0, run: { type: 'finale' } },
     { at: 0, run: { type: 'cinematic', seconds: 8 } },
@@ -45,7 +46,7 @@ export const newYear: EventTheme = {
     { at: 2.4, run: { type: 'power', on: true } },
     { at: 26, run: { type: 'lights', mode: 'party', palette: 'carnival' } },
     { at: 52, run: { type: 'lights', mode: 'party', palette: 'harbour' } },
-    { at: 78, run: { type: 'music', track: 'dhol', playing: true } },
+    { at: 78, run: { type: 'songs', do: 'release', track: 'dhol' } },
     { at: 80, run: { type: 'lights', mode: 'wave', palette: 'ember' } },
   ],
   finaleLength: 80,

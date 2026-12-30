@@ -1,4 +1,5 @@
 import type { EventTheme } from '../events/types';
+import { emptyPlaylist, reducePlaylist, type Playlist, type Song, type SongCommand } from './playlist';
 
 /**
  * The shared state of a hosted program, and the only way to change it.
@@ -12,6 +13,7 @@ export type LightMode = 'calm' | 'pulse' | 'wave' | 'party';
 export type ShellKind = 'peony' | 'willow' | 'ring' | 'heart' | 'crackle' | 'mark';
 
 export type HostCommand =
+  | SongCommand
   | { type: 'music'; track?: string; playing?: boolean }
   | { type: 'lights'; mode?: LightMode; palette?: string }
   /** Switch the whole city off, or bring it back block by block on the beat. */
@@ -31,6 +33,9 @@ export type HostCommand =
 export interface SessionState {
   track: string;
   playing: boolean;
+  /** Which of the two music sources is in charge: the park's own tracks, or the host's playlist. */
+  source: 'park' | 'songs';
+  list: Playlist;
   lightMode: LightMode;
   palette: string;
   power: boolean;
@@ -58,9 +63,9 @@ export class Session {
   state: SessionState;
   private listeners = new Set<Listener>();
 
-  constructor(readonly event: EventTheme, private transport: Transport) {
+  constructor(readonly event: EventTheme, private transport: Transport, songs: Song[] = []) {
     this.state = {
-      track: event.setList[0], playing: true, lightMode: 'calm', palette: event.palettes[0].id,
+      track: event.setList[0], playing: true, source: 'park', list: emptyPlaylist(songs), lightMode: 'calm', palette: event.palettes[0].id,
       power: true, autoShow: false, moment: firstOpenMoment(event), rehearsalAt: null, extras: true,
     };
     transport.onCommand((command, at) => {
@@ -88,7 +93,14 @@ function firstOpenMoment(event: EventTheme) {
 
 function reduce(s: SessionState, c: HostCommand, at: number): SessionState {
   switch (c.type) {
-    case 'music': return { ...s, track: c.track ?? s.track, playing: c.playing ?? s.playing };
+    case 'music': return { ...s, track: c.track ?? s.track, playing: c.playing ?? s.playing, ...(c.playing ? { source: 'park' as const, list: s.list.held ? s.list : { ...s.list, playing: false } } : {}) };
+    case 'songs': {
+      const list = reducePlaylist(s.list, c, at);
+      if (c.do === 'release' && !s.list.held) return c.track ? { ...s, track: c.track, playing: true, source: 'park', list } : s;
+      if (list.playing) return { ...s, list, source: 'songs', playing: false };
+      // Nothing left to play: hand the music back to the park.
+      return s.source === 'songs' && !list.current ? { ...s, list, source: 'park', playing: true } : { ...s, list };
+    }
     case 'lights': return { ...s, lightMode: c.mode ?? s.lightMode, palette: c.palette ?? s.palette };
     case 'power': return { ...s, power: c.on };
     case 'autoShow': return { ...s, autoShow: c.on };

@@ -3,15 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>New Year’s Eve on the river</title>
-<meta name="claude:search" content="A 3D riverside park at night for a New Year's Eve party. You pick a look, walk around, visit kiosks, dance, react with emoji over your head, and watch a city skyline with a giant wheel, an arch bridge, music, fireworks and a midnight countdown. A host desk controls the show. Similar to a small multiplayer hangout world, played alone.">
+<meta name="claude:search" content="A 3D riverside park at night for a New Year's Eve party. You pick a look, walk around, visit kiosks, dance, react with emoji over your head, and watch a city skyline with a giant wheel, an arch bridge, music, fireworks and a midnight countdown. A host desk controls the show and can line up a playlist of YouTube links. Similar to a small multiplayer hangout world, played alone.">
 <meta name="description" content="Meet in the park, wander the stalls, and watch the city count down to 2027.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#04131f">
 <style>#loading{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#04131f;color:#fff3df;font:600 18px system-ui,sans-serif;z-index:9}</style>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The park. Walk with W A S D or the arrow keys."></canvas>
 <div id="ui"></div>
+<div id="song"></div>
 <div id="loading">Lighting up the city…</div>
 <script type="module" src="/src/main.ts"></script>
 </body>

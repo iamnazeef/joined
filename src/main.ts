@@ -20,6 +20,8 @@ import { Cinematic } from './show/cinematic';
 import { Confetti, Overhead } from './show/extras';
 import { Wishes } from './show/wishes';
 import { AudioEngine } from './audio/engine';
+import { Songs } from './audio/songs';
+import type { Song } from './core/playlist';
 import { UI, clockText } from './ui/ui';
 import type { KioskSpec } from './events/types';
 
@@ -36,7 +38,8 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 1.1, 2000);
   scene.fog = new THREE.Fog('#040b12', 45, 150);
 
-  const session = new Session(theme, new LoopbackTransport()), audio = new AudioEngine();
+  const session = new Session(theme, new LoopbackTransport(), loadSongs()), audio = new AudioEngine(), songs = new Songs(session, document.getElementById('song')!);
+  audio.followBeat(() => { const s = songs.song; if (!s) return null; const bpm = s.beat?.bpm ?? 116; return { bpm, beat: (songs.time - (s.beat?.offset ?? 0)) * bpm / 60 + 64 }; });
 
   // The place
   const city = buildCity(theme.sky.low), bridge = buildBridge(), wheel = buildWheel(), boats = buildBoats(), screen = buildScreen(SCREEN), park = buildPark(theme), river = buildRiver(theme.sky.low, phone ? 512 : 1024);
@@ -69,20 +72,22 @@ async function start() {
       audio.pop(1.2);
     },
     interact() { if (ui.busy) { ui.close(); return; } if (near === 'photo') actions.photo(); else if (near) ui.kiosk(near); },
-    mute() { muted = !muted; audio.setMuted(muted); return muted; },
-    volume(v: number) { audio.setVolume(v); },
+    mute() { muted = !muted; audio.setMuted(muted); songs.setMuted(muted); return muted; },
+    volume(v: number) { audio.setVolume(v); songs.setVolume(v); },
     photo() { render(); ui.photo(canvas.toDataURL('image/jpeg', 0.9)); },
   };
   let muted = false;
-  const ui = new UI(session, actions);
+  const ui = new UI(session, actions, songs);
   const homePitch = () => innerHeight > innerWidth ? 0.16 : 0.06;
   const controls = new Controls(canvas, () => ui.stick, { emote: actions.emote, react: actions.react, interact: actions.interact, escape: () => ui.close() }, homePitch());
 
   // Host commands
-  works.onBurst = (s, d) => audio.boom(s, d); works.onLaunch = () => audio.whistle();
+  works.onBurst = (kind, size, x, d) => audio.burstSound(kind, size, x, d); works.onLaunch = x => audio.launchSound(x); works.onHiss = (s, l) => audio.hiss(s, l);
+  let heard = { track: session.state.track, playing: session.state.playing };
   session.subscribe((c, s) => {
     if (c.type === 'power') { if (c.instant) show.uLit.value = 20; else if (c.on) { const b = audio.beat; show.uLit.value = Math.min(show.uLit.value, b - Math.ceil(b + 0.1)); } else show.uLit.value = Math.min(show.uLit.value, 8); }
-    if (c.type === 'music') audio.set(s.track, s.playing);
+    if (c.type === 'music' || c.type === 'songs') { if (s.track !== heard.track || s.playing !== heard.playing) { heard = { track: s.track, playing: s.playing }; if (joined) audio.set(s.track, s.playing); } audio.shareWith(s.source === 'songs' && !s.list.held); }
+    if (c.type === 'songs') saveSongs(s.list.songs);
     if (c.type === 'shell') works.launch(c.kind, c.kind === 'mark' ? 0 : undefined, c.kind === 'mark' ? 60 : undefined, undefined, c.kind === 'mark' ? ['#ffe0a0'] : undefined);
     if (c.type === 'finale') { works.finale(bridge.deckPoint); confetti.fire(new THREE.Vector3(me.x, 0, me.z), 14); wishes.release(new THREE.Vector3(me.x, 0, me.z), 9); homeUntil = clock + 5; partyUntil = clock + theme.finaleLength; audio.crowd(9); }
     if (c.type === 'cinematic' && joined && !calm && !ui.typing) { ui.close(); ui.dim(dimmed = true); cinema.start(clock, c.seconds, me); }
@@ -99,6 +104,7 @@ async function start() {
     if (t - lastClock < 5) for (const cue of theme.cues) if (lastClock < cue.at && t >= cue.at) session.dispatch(cue.run);
     // Never leave anyone in the dark because their phone slept through the switch.
     if (!session.state.power && (t < -12 || t > 4)) session.dispatch({ type: 'power', on: true, instant: true });
+    if (session.state.list.held && (t < -12 || t > theme.finaleLength)) session.dispatch({ type: 'songs', do: 'release' });
     if (t >= -10 && t < 0) wheel.face.show(String(Math.ceil(-t)), 1 - (-t % 1 || 1)); else wheel.face.show(null);
     if (t < 0) {
       const left = Math.ceil(-t), text = clockText(-t), small = session.state.rehearsalAt ? 'Rehearsing midnight' : `until midnight in ${label}`; if (joined) ui.setClock(text, small); screen.draw(session.state.rehearsalAt ? 'Rehearsal' : `Midnight in ${label}`, text, '#08303c', '#fff3df');
@@ -155,7 +161,7 @@ async function start() {
     if (s.power) { if (show.uLit.value < 20) show.uLit.value = show.uLit.value > 12 ? 20 : show.uLit.value + dt * audio.tempo / 60; } else show.uLit.value = Math.max(-1, show.uLit.value - dt * 7);
     show.uCity.value = Math.max(0, Math.min(1, show.uLit.value / 7)); show.uPark.value += ((show.uLit.value > 3 ? 1 : 0.32) - show.uPark.value) * Math.min(1, dt * 3);
     const dusk = 0.42 + 0.58 * show.uPark.value; sky.intensity = 1.6 * dusk; soft.intensity = 1.15 * dusk; cityGlow.intensity = 0.15 + 1.25 * show.uCity.value; flash.lerp(works.flash, Math.min(1, dt * 7));  show.uTime.value += dt; show.uBeat.value = calm ? audio.beat * 0.25 : audio.beat; show.uFlash.value.copy(flash);
-    uLevel.value += ((s.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
+    uLevel.value += ((s.playing || s.list.playing ? 1 : 0.08) - uLevel.value) * k; const f = Math.max(flash.r, flash.g, flash.b); burst.intensity = f * 1.7; if (f > 0.01) burst.color.copy(flash).multiplyScalar(1 / f);
   }
 
   const tint = new THREE.Color();
@@ -168,6 +174,7 @@ async function start() {
   function render() { renderer.render(scene, camera); }
   let slow = 0, frames = 0;
   function tick(dt: number) {
+    songs.duck(audio.loud);
     clock += dt; if (joined) walk(dt); director(); lights(dt);
     const party = clock < partyUntil; if (session.state.extras) { extras.update(dt, clock, party, me, (id, e) => overhead.react(id, e, clock, false)); if (!people.has('extra-0')) for (const e of extras.list) people.set(e.p.id, e.p); }
     if (session.state.autoShow && !party && session.clock < -18 && clock > nextAuto) { nextAuto = clock + 4 + Math.random() * 6; works.launch((['peony', 'willow', 'ring', 'crackle', 'peony'] as const)[Math.floor(Math.random() * 5)], undefined, undefined, undefined, undefined, 0.85); }
@@ -180,11 +187,14 @@ async function start() {
     if (raw < 0.5 && ++frames > 60) { slow += raw > 0.026 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 50 && ratio > 1) { ratio = Math.max(1, ratio - 0.25); renderer.setPixelRatio(ratio); resize(); slow = 0; } }
   }
   ui.door(look, saved.name); tick(0.016); render(); document.getElementById('loading')?.remove();
-  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { park: { session, me, people, controls, works, tick, render, audio, renderer, camera, crowd, resize, cinema } });
+  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { park: { songs, session, me, people, controls, works, tick, render, audio, renderer, camera, crowd, resize, cinema } });
   if (location.hash === '#test') return; // the test drives time itself
   requestAnimationFrame(t => { last = t; loop(t); });
 }
 function load(): { name: string; look?: Look } { try { return { name: '', ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { name: '' }; } }
+const SONGS = 'park-songs';
+function loadSongs(): Song[] { try { const v = JSON.parse(localStorage.getItem(SONGS) ?? '[]'); return Array.isArray(v) ? v.filter(s => typeof s?.key === 'string' && /^[\w-]{11}$/.test(s?.video)).slice(0, 100) : []; } catch { return []; } }
+function saveSongs(songs: Song[]) { try { localStorage.setItem(SONGS, JSON.stringify(songs)); } catch { /* private mode */ } }
 function save(v: { name: string; look: Look }) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } }
 
 start().catch(e => { console.error(e); const l = document.getElementById('loading'); if (l) l.textContent = 'This browser can’t draw the park. Try an up-to-date Safari or Chrome.'; });

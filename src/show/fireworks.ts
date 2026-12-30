@@ -36,8 +36,9 @@ export class Fireworks {
   private puffs: { s: THREE.Sprite; born: number; size: number }[] = []; private puff = 0;
   /** Colour thrown on the park, sky and water by whatever is bursting now. */
   readonly flash = new THREE.Color(0, 0, 0);
-  onBurst: (size: number, distance: number) => void = () => {};
-  onLaunch: () => void = () => {};
+  onBurst: (kind: ShellKind, size: number, x: number, distance: number) => void = () => {};
+  onLaunch: (x: number) => void = () => {};
+  onHiss: (seconds: number, level: number) => void = () => {};
   private now = 0; private head = 0; private dirty: [number, number][] = [];
   private queue: { at: number; run: () => void }[] = [];
   private attr: Record<'position' | 'vel' | 'col' | 'life' | 'look', THREE.BufferAttribute>;
@@ -65,7 +66,7 @@ export class Fireworks {
 
   /** Send a shell up from the river and burst it at the top. */
   launch(kind: ShellKind, x = between(-52, 46), y = between(46, 82), z = between(-96, -78), colors?: string[], scale = 1) {
-    this.onLaunch(); const rise = 1.25 + y / 110, k = 0.9, g = 14, from = x + between(-5, 5);
+    this.onLaunch(x); const rise = 1.25 + y / 110, k = 0.9, g = 14, from = x + between(-5, 5);
     const vy = (y + g * (rise - (1 - Math.exp(-k * rise)) / k) / k) * k / (1 - Math.exp(-k * rise)), vx = (x - from) * k / (1 - Math.exp(-k * rise)), gold = new THREE.Color('#ffc77a');
     for (let i = 0; i < 12; i++) this.spark(from, 0, z, vx + between(-0.2, 0.2), vy, 0, gold, { life: rise * 1.02, drag: k, g, size: 1.5, delay: i * 0.035 });
     this.after(rise, () => this.burst(kind, x, y, z, colors, scale));
@@ -83,16 +84,16 @@ export class Fireworks {
     if (kind === 'heart') { const n = 90 * D, col = colors ? cols[0] : new THREE.Color('#ff3d6e'); for (let i = 0; i < n; i++) { const a = i / n * 6.283, hx = 16 * Math.sin(a) ** 3, hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a); for (let j = 0; j < 3; j++) { this.spark(x, y, z, hx * 2.3 * scale, hy * 2.3 * scale, 0, col, { life: 2.9, drag: 1.8, g: 2.4, size: 2.2, delay: j * 0.04 }); } this.spark(x, y, z, hx * 1.3 * scale, hy * 1.3 * scale, 0, this.c.set('#ffb3c8'), { life: 2.4, drag: 1.8, g: 2.4, size: 1.6 }); } }
     if (kind === 'mark') { for (const [px, py] of letterPoints(this.mark)) for (let j = 0; j < 3; j++) this.spark(x, y, z, px * 76 * scale, py * 76 * scale, 0, cols[0], { life: 4.6, drag: 1.8, g: 1, size: 2.1, delay: j * 0.03 }); }
     const f = kind === 'mark' ? 1.3 : kind === 'willow' ? 0.8 : 1; this.c.copy(cols[0]).lerp(new THREE.Color('#fff0d8'), 0.35);
-    this.haze(x, y, z, 34 * scale); this.flash.lerp(this.c.multiplyScalar(f * this.flashScale), 0.75); this.onBurst(f * scale, Math.hypot(x, y, z - 25));
+    this.haze(x, y, z, 34 * scale); this.flash.lerp(this.c.multiplyScalar(f * this.flashScale), 0.75); this.onBurst(kind, f * scale, x, Math.hypot(x, y, z - 25));
   }
 
   /** Sparks pouring from the bridge deck. */
   waterfall(point: (u: number, out: THREE.Vector3) => THREE.Vector3, seconds: number) {
-    const p = new THREE.Vector3(), gold = new THREE.Color('#ffd690');
+    this.onHiss(seconds, 0.34); const p = new THREE.Vector3(), gold = new THREE.Color('#ffd690');
     for (let t = 0; t < seconds; t += 0.07) this.after(t, () => { for (let i = 0; i < 22 * this.density; i++) { point(Math.random(), p); this.spark(p.x, p.y, p.z, between(-0.6, 0.6), between(-3, 0), between(0, 1), gold, { life: 1.35, drag: 0.5, g: 11, size: 1.25, twinkle: 0.5 }); } });
   }
   fountain(x: number, z: number, color: string, seconds: number) {
-    const c = new THREE.Color(color); for (let t = 0; t < seconds; t += 0.05) this.after(t, () => { for (let i = 0; i < 7 * this.density; i++) { const a = Math.random() * 6.283, s = between(0, 5); this.spark(x, 0, z, Math.cos(a) * s, between(24, 34), Math.sin(a) * s, c, { life: 2.1, drag: 0.7, g: 15, size: 1.5, twinkle: 0.4 }); } });
+    this.onHiss(seconds, 0.16); const c = new THREE.Color(color); for (let t = 0; t < seconds; t += 0.05) this.after(t, () => { for (let i = 0; i < 7 * this.density; i++) { const a = Math.random() * 6.283, s = between(0, 5); this.spark(x, 0, z, Math.cos(a) * s, between(24, 34), Math.sin(a) * s, c, { life: 2.1, drag: 0.7, g: 15, size: 1.5, twinkle: 0.4 }); } });
   }
 
   /** The midnight show: four movements, about eighty seconds. */

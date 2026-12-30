@@ -6,6 +6,8 @@ export const icons = {
   react: i('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1.8 2.6 5.2 2.6 7 0M9 9.5v.1M15 9.5v.1"/>'),
   dance: i('<circle cx="13" cy="4.5" r="2"/><path d="m5 8 5 1.5 5-1 3.5-3.5M10 9.500l.8 5L7 20.500M10.800 14.500l4.700 1.500.5 4.500"/>'),
   jump: i('<path d="m6 11 6-6 6 6M12 5v10M6 20h12"/>'),
+  up: i('<path d="m6 14 6-6 6 6"/>'),
+  down: i('<path d="m6 10 6 6 6-6"/>'),
   close: i('<path d="m6 6 12 12M18 6 6 18"/>'),
   play: i('<path d="M8 5.500v13l10.500-6.500z"/>'),
   pause: i('<path d="M8.500 5.500v13M15.500 5.500v13"/>'),

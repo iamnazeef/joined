@@ -13,7 +13,7 @@ npm run dev
 
 `npm run build` type-checks and writes the site to `dist/`. Vercel detects Vite and needs no extra settings: import the repository and deploy.
 
-`npm run build:preview` packs the whole site into one HTML file, `dist-preview/index.html`.
+`npm run build:preview` packs the whole site into one HTML file, `dist-preview/index.html`. YouTube needs a real web address, so the playlist may not play from that file.
 
 ## What works now (phase 1)
 
@@ -23,6 +23,8 @@ npm run dev
 - Eight reactions that pop up over your head, six emotes and dances, and a jump.
 - Host desk: countdown city, midnight rehearsal, fireworks, music, city lights, announcements.
 - Five pieces of music played live by a small synth. Four are original; Auld Lang Syne is traditional and in the public domain.
+- YouTube playlist: the host pastes video links and they play one by one in YouTube's own player. Videos that can't be embedded are skipped with a reason. Tapping the beat sets the tempo for lights and dancing. A song pauses 10 seconds before midnight and resumes after the show. The list is part of the shared event state and is saved on the device.
+- Fireworks with launch, burst, echo and crackle sounds, all generated in the browser.
 
 Everyone else in the park is scenery. They have no names and can be switched off from the host desk.
 
@@ -39,7 +41,7 @@ It is a cue sheet in `src/events/newYear.ts`, timed in seconds from zero. At -10
 | `src/world` | Sky, river, city, bridge, wheel, park |
 | `src/people` | Drawing people, and the scenery crowd |
 | `src/show` | Fireworks, the midnight camera move, confetti, wishes, reactions |
-| `src/audio` | Tracks as data, and the synth that plays them |
+| `src/audio` | Tracks as data, the synth that plays them, firework sounds, and the YouTube player |
 | `src/ui` | Join screen, buttons, host desk |
 
 ## Next phases

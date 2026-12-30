@@ -73,3 +73,16 @@ h1, h2, h3, p { margin: 0; } [hidden] { display: none !important; }
   #door { padding: 40px 48px; } #door form { padding: 20px; } #clock b { font-size: 68px; } #hint { top: var(--t); } }
 @media (max-height: 520px) and (orientation: landscape) { #door { flex-direction: row; align-items: center; gap: 24px; padding-top: 10px; } #door h1 { font-size: 40px; } #door form { max-width: 390px; padding: 12px; gap: 6px; max-height: 100%; overflow-y: auto; } #acts { grid-auto-flow: column; } .tray { bottom: calc(var(--b) + 72px); right: var(--r); } #near { bottom: calc(var(--b) + 12px); } .sheet { max-height: 88%; } #clock b { font-size: 40px; } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+
+/* YouTube's player: always in view while it plays, at least 200 by 200, and never covered */
+#song { position: fixed; top: calc(var(--t) + 82px); left: var(--l); width: 200px; } #song > div { width: 200px; height: 200px; background: #000; } #song iframe { display: block; border: 0; }
+#song p { margin-top: 6px; padding: 8px 12px; border-radius: 10px; background: var(--coral); color: #220a02; font-weight: 700; font-size: 15px; width: 200px; }
+.has-song #hint, .has-song #news { top: calc(var(--t) + 350px); }
+.sheet textarea { flex: 1; min-height: 60px; border-radius: 12px; border: 2px solid var(--line); background: #051a22; padding: 9px 14px; font: inherit; font-size: 16px; color: inherit; resize: vertical; user-select: text; -webkit-user-select: text; }
+.sheet ::placeholder { color: #86a4a8; } .said { color: var(--soft); font-size: 14px; } .warn { background: var(--deep2); border-radius: 12px; padding: 10px 14px; }
+.queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .queue li { display: flex; align-items: center; border-radius: 12px; } .queue li.on { background: var(--deep2); }
+.queue li > button { background: none; width: 40px; height: 48px; display: grid; place-items: center; flex: none; border-radius: 10px; } .queue button:disabled { opacity: .25; }
+.queue li > .pickone { flex: 1; width: auto; height: auto; min-height: 56px; display: flex; gap: 10px; text-align: left; padding: 6px; } .queue img { border-radius: 6px; object-fit: cover; background: #051a22; flex: none; } .queue span { flex: 1; } .queue b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 1.25; } .queue small { display: block; color: var(--gold); font-size: 13px; } .queue small.bad { color: #ffab94; }
+@media (max-width: 759px) and (orientation: portrait) { .has-song .sheet { max-height: calc(100% - var(--t) - 340px); } }
+@media (min-width: 760px) { #song, #song p { width: 356px; } #song > div { width: 356px; height: 200px; } #song { top: calc(var(--t) + 104px); } .has-song #hint { top: var(--t); } .has-song #news { top: 25%; } }
+@media (max-height: 520px) and (orientation: landscape) { #song { top: var(--t); left: calc(var(--l) + 170px); width: 200px; } #song > div, #song p { width: 200px; } .has-song .sheet { left: auto; right: 0; width: min(390px, calc(100% - 400px)); max-height: 100%; border-radius: 0; } .has-song #news, .has-song #hint { left: 72%; max-width: 40vw; } .has-song #hint { top: calc(var(--t) + 62px); } }
