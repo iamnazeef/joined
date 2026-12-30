@@ -5,7 +5,7 @@ import { songClock } from '../core/playlist';
 interface Player { loadVideoById(id: string, start?: number): void; playVideo(): void; pauseVideo(): void; stopVideo(): void; seekTo(s: number, ahead: boolean): void; getCurrentTime(): number; getVideoData?(): { title?: string; video_id?: string }; setVolume(v: number): void; mute(): void; unMute(): void }
 interface API { Player: new (el: HTMLElement, o: object) => Player }
 const ENDED = 0, PLAYING = 1, PAUSED = 2;
-const WHY: Record<number, string> = { 2: 'This link isn’t a valid video', 5: 'YouTube couldn’t play this one', 100: 'Removed or private', 101: 'Its owner doesn’t allow playing on other sites', 150: 'Its owner doesn’t allow playing on other sites' };
+const WHY: Record<number, string> = { 2: 'This link isn’t a valid video', 5: 'YouTube couldn’t play this one', 100: 'Removed or private', 101: 'It’s unavailable, or its owner doesn’t allow playing on other sites', 150: 'Its owner doesn’t allow playing on other sites' };
 
 /**
  * Plays the shared playlist through YouTube's own visible player. YouTube's rules: the
